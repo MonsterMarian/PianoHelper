@@ -332,6 +332,24 @@ test('usek po taktech: prichyceni, posun, okraje skladby', async () => {
   assert.equal(loopBars(bars, 5, 5).to, 6);                                // aspon 1 takt
 });
 
+test('usek od noty k note: takty, ktere pokryva, prichyceni, posun o stejny pocet not', async () => {
+  const { barTimes, loopTimes, nearestOnset, shiftByNotes } = await import('../web/js/loop.js');
+  const grid = { beats: Array.from({ length: 40 }, (_, i) => 1 + i * 0.5), meter: 4, beat: 0.5 };   // takt = 2 s, od 1.0 s
+  const bars = barTimes(grid, 20.5);
+  // 4.5 s (takt 2, 4. doba) -> 7.5 s (takt 4, 2. doba): pokryva takty 2-4, neni na hranach taktu
+  assert.deepEqual(loopTimes(bars, 4.5, 7.5), { from: 1, to: 4, a: 4.5, b: 7.5, free: true });
+  assert.deepEqual(loopTimes(bars, 3, 7), { from: 1, to: 3, a: 3, b: 7 });   // na hranach = obycejny usek po taktech
+  const on = [1, 1.5, 2, 3, 4.5, 5, 7.5];
+  assert.equal(nearestOnset(on, 4.2), 4.5);
+  assert.equal(nearestOnset(on.filter((s) => s > 4.5), 4.2), 5);           // konec musi byt za zacatkem
+  assert.equal(nearestOnset([], 4.2), null);
+  // usek 3 not (2, 3, 4.5): dalsi by mel jen 2 noty -> posledni 3 noty skladby; predchozi od zacatku
+  assert.deepEqual(shiftByNotes(on, 9, { a: 2, b: 5 }, 1), [4.5, 9]);
+  assert.deepEqual(shiftByNotes(on, 9, { a: 1, b: 2 }, 1), [2, 4.5]);      // 2 noty -> dalsi 2 noty
+  assert.deepEqual(shiftByNotes(on, 9, { a: 2, b: 5 }, -1), [1, 3]);
+  assert.deepEqual(shiftByNotes(on, 9, { a: 5, b: 9 }, 1), [5, 9]);        // na konci se nepohne
+});
+
 test('cile prstu: cislo prstu na klavese, kterou zahraje (i u oktav)', async () => {
   const { fingerTargets } = await import('../web/js/hands.js');
   // oktavy pravou rukou: F3+F4, pak G3+G4 -> palec na F3, malicek na F4 (ne 1-5 vedle sebe)

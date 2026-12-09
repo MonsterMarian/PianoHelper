@@ -35,6 +35,30 @@ export function loopFromTimes(bars, t0, t1) {
   return loopBars(bars, barAt(bars, x), barAt(bars, y) + 1);
 }
 
+// Usek od noty k note: a, b = libovolne casy (zacatky not), from/to = takty, ktere pokryva.
+// Kdyz a i b padnou na hrany taktu, je to obycejny usek po taktech (bez free).
+export function loopTimes(bars, a, b) {
+  const from = barAt(bars, a + 1e-3), to = barAt(bars, b - 1e-3) + 1;
+  if (Math.abs(bars[from] - a) < 1e-3 && Math.abs(bars[to] - b) < 1e-3) return loopBars(bars, from, to);
+  return { from, to, a, b, free: true };
+}
+
+// Nejblizsi zacatek noty k casu t (null, kdyz zadny neni).
+export function nearestOnset(onsets, t) {
+  let best = null;
+  for (const s of onsets) if (best === null || Math.abs(s - t) < Math.abs(best - t)) best = s;
+  return best;
+}
+
+// Dalsi/predchozi usek se stejnym poctem zacatku not; end = konec skladby (konec posledniho useku).
+export function shiftByNotes(onsets, end, loop, dir) {
+  const idx = (t) => { const i = onsets.findIndex((s) => s >= t - 1e-3); return i < 0 ? onsets.length : i; };
+  const i = idx(loop.a), n = Math.max(1, idx(loop.b) - i);
+  const at = (k) => (k < onsets.length ? onsets[k] : end);
+  const k = Math.max(0, Math.min(i + dir * n, onsets.length - n));
+  return [at(k), at(k + n)];
+}
+
 // Posun useku o jeho delku (dalsi/predchozi usek), na okraji skladby se zastavi.
 export function shiftLoop(bars, loop, dir) {
   const len = loop.to - loop.from;

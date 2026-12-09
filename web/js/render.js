@@ -490,9 +490,13 @@ export function drawBars(canvas, { notes, bars, meter, t0, t1, now, loop, loopOn
     const xa = x(bars[i]), xb = x(bars[i + 1]);
     if (xb < 0 || xa > W) continue;
     const inLoop = loop && i >= loop.from && i < loop.to;
-    ctx.fillStyle = inLoop ? (loopOn ? 'rgba(255,79,31,0.18)' : 'rgba(239,233,220,0.08)')
-      : i === cur ? 'rgba(239,233,220,0.09)' : i % 2 ? 'rgba(239,233,220,0.025)' : 'rgba(239,233,220,0.045)';
+    ctx.fillStyle = i === cur ? 'rgba(239,233,220,0.09)' : i % 2 ? 'rgba(239,233,220,0.025)' : 'rgba(239,233,220,0.045)';
     ctx.fillRect(xa + 0.5, 0, Math.max(0, xb - xa - 1), H);
+    if (inLoop) {                                              // usek od noty k note muze zabrat jen cast taktu
+      const la = Math.max(xa, x(loop.a)), lb = Math.min(xb, x(loop.b));
+      ctx.fillStyle = loopOn ? 'rgba(255,79,31,0.18)' : 'rgba(239,233,220,0.08)';
+      ctx.fillRect(la + 0.5, 0, Math.max(0, lb - la - 1), H);
+    }
     if (xb - xa >= 48 && meter > 1) {                          // doby
       ctx.fillStyle = 'rgba(239,233,220,0.08)';
       for (let k = 1; k < meter; k++) ctx.fillRect(Math.round(xa + ((xb - xa) * k) / meter), top, 1, H - top);

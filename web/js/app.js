@@ -2,7 +2,7 @@ import { arrange, LEVELS, levelsFor, STEP_ORDER } from './arrange.js';
 import { estimateGrid, chordTrack, detectKey } from './analysis.js';
 import { Player, PIANOS } from './audio.js';
 import { draw, drawOverview, drawBars, drawKeyMap, drawBarGrid, layoutKeys, keyRange, HANDLE, resetColors } from './render.js';
-import { barTimes, barAt, loopBars, loopFromTimes, shiftLoop } from './loop.js';
+import { barTimes, barAt, loopBars, loopTimes, nearestOnset, shiftByNotes, shiftLoop } from './loop.js';
 import { songEnd, noteName, isBlack, usesFlats } from './music.js';
 import { toMusicXML } from './musicxml.js';
 import { keyboardInput, midiInput } from './input.js';
@@ -25,7 +25,7 @@ const savePrefs = () => { try { localStorage.setItem('pianohelper', JSON.stringi
 
 const state = {
   title: '', file: '', base: [], grid: null, chords: [], key: null, level: 3, levels: LEVELS,
-  notes: [], cache: new Map(), duration: 0, lo: 48, hi: 84, loop: null, loopOn: false,
+  notes: [], cache: new Map(), duration: 0, lo: 48, hi: 84, loop: null, loopOn: false, onsets: [],
   library: [], pressed: new Map(), octave: prefs.octave ?? 4,
   range: prefs.range ?? '61', custom: prefs.custom ?? null, songLo: 60, songHi: 72, bars: [0, 1],
 };
@@ -138,7 +138,9 @@ function applyLevel() {
   updateRange();
   state.duration = songEnd(state.notes);
   state.bars = barTimes(state.grid, Math.max(state.duration, songEnd(state.base)));
-  if (state.loop) setLoop(state.loop.from, state.loop.to, state.loopOn);
+  state.onsets = [...new Set(state.notes.map((n) => n.s))].sort((x, y) => x - y);
+  if (state.loop?.free) setLoopTimes(state.loop.a, state.loop.b, state.loopOn);
+  else if (state.loop) setLoop(state.loop.from, state.loop.to, state.loopOn);
   for (const b of $('levels').children) b.setAttribute('aria-pressed', String(Number(b.dataset.level) === state.level));
   $('level-name').textContent = state.levels[state.level - 1].name;
 }
@@ -325,15 +327,24 @@ player.onEnd = syncPlay;
 $('play').addEventListener('click', togglePlay);
 $('restart').addEventListener('click', () => player.seek(player.loop ? player.loop.a - player.loop.pre : 0));
 
-// ── Usek na opakovani: po taktech (from..to = indexy taktu, to exkluzivne) ──
+// ── Usek na opakovani: po taktech (from..to = indexy taktu, to exkluzivne),
+// nebo od noty k note (free: a, b = zacatky not, from..to = takty, ktere pokryva) ──
 const loopLen = () => Number($('loop-len').value) || 2;
+// "takt.doba" casu t (konec taktu = 1. doba dalsiho)
+function barBeat(t) {
+  const bars = state.bars, i = barAt(bars, t + 1e-3);
+  if (t >= bars[i + 1] - 1e-3) return `${i + 2}.1`;
+  return `${i + 1}.${Math.floor(((t - bars[i]) / (bars[i + 1] - bars[i])) * state.grid.meter + 1e-3) + 1}`;
+}
 function updateLoopUi() {
   const l = state.loop;
   $('loop').setAttribute('aria-pressed', String(state.loopOn));
-  $('loop-info').textContent = l ? (l.to - l.from === 1 ? `Takt ${l.from + 1}` : `Takty ${l.from + 1}–${l.to}`) : 'Takty —';
+  $('loop-info').textContent = !l ? 'Takty —' : l.free ? `Úsek ${barBeat(l.a)}–${barBeat(l.b)}`
+    : l.to - l.from === 1 ? `Takt ${l.from + 1}` : `Takty ${l.from + 1}–${l.to}`;
+  $('loop-info').title = l?.free ? 'Od noty k notě (takt.doba)' : '';
   $('loop-info').classList.toggle('off', !state.loopOn);
   const len = l ? l.to - l.from : loopLen();
-  $('loop-len').value = [1, 2, 4, 8].includes(len) ? String(len) : 'custom';
+  $('loop-len').value = !l?.free && [1, 2, 4, 8].includes(len) ? String(len) : 'custom';
   // predehra = jedna doba pred usekem (noty pred nim nezni, je cas se pripravit)
   player.loop = state.loopOn && l ? { a: l.a, b: l.b, pre: Math.min(1.5, state.grid?.beat ?? 0.5) } : null;
 }
@@ -342,6 +353,29 @@ function setLoop(from, to, on = true) {
   state.loopOn = on;
   updateLoopUi();
 }
+function setLoopTimes(a, b, on = true) {
+  state.loop = loopTimes(state.bars, a, b);
+  state.loopOn = on;
+  updateLoopUi();
+}
+const songStop = () => state.bars[state.bars.length - 1];
+// Od / Do: okraj useku na note, kde prave jsem (Od = nota, ktera prave zni; Do = az za ni)
+$('loop-a').addEventListener('click', () => {
+  const now = player.now() + 0.05;
+  const a = nearestOnset(state.onsets.filter((s) => s <= now), now) ?? state.onsets[0];
+  if (a === undefined) return;
+  const b = state.loop && state.loop.b > a + 1e-3 ? state.loop.b
+    : state.bars[Math.min(state.bars.length - 1, barAt(state.bars, a) + loopLen())];
+  setLoopTimes(a, b);
+});
+$('loop-b').addEventListener('click', () => {
+  if (!state.onsets.length) return;
+  const now = player.now() + 0.05;
+  const b = state.onsets.find((s) => s > now) ?? songStop();
+  const a = state.loop && state.loop.a < b - 1e-3 ? state.loop.a : state.bars[barAt(state.bars, now)];
+  setLoopTimes(a, b);
+  jumpToLoop();
+});
 const currentBar = () => barAt(state.bars, player.now() + 0.05);
 function jumpToLoop() {
   if (!player.loop) return;
@@ -363,8 +397,8 @@ function stepLoop(dir) {
     jumpToLoop();
     return;
   }
-  const next = shiftLoop(state.bars, state.loop, dir);
-  setLoop(next.from, next.to);
+  if (state.loop.free) setLoopTimes(...shiftByNotes(state.onsets, songStop(), state.loop, dir));
+  else { const next = shiftLoop(state.bars, state.loop, dir); setLoop(next.from, next.to); }
   jumpToLoop();
 }
 $('loop-prev').addEventListener('click', () => stepLoop(-1));
@@ -433,7 +467,7 @@ function hitTest(x) {
 // Vytvoreni a presun useku je ve velkem editoru (tlacitko "Vybrat usek" nebo dvojklik).
 tl.addEventListener('pointerdown', (ev) => {
   const x = tlX(ev);
-  drag = { part: hitTest(x), from: state.loop?.from, to: state.loop?.to };
+  drag = { part: hitTest(x) };
   tl.setPointerCapture(ev.pointerId);
   if (drag.part === 'none') scrubTo(tlTime(x));
 });
@@ -450,9 +484,10 @@ tl.addEventListener('pointermove', (ev) => {
   }
   manualPan();                                                  // behem tazeni osa neujizdi
   if (drag.part === 'none') { scrubTo(tlTime(x)); return; }
-  const bar = barAt(state.bars, tlTime(x));
-  if (drag.part === 'a') setLoop(Math.min(bar, drag.to - 1), drag.to);
-  else setLoop(drag.from, Math.max(bar + 1, drag.from + 1));
+  // uchyty se prichyti na zacatek nejblizsi noty (konec i na konec skladby), ne na takt
+  const t = tlTime(x), { a, b } = state.loop;
+  if (drag.part === 'a') setLoopTimes(nearestOnset(state.onsets.filter((s) => s < b - 1e-3), t) ?? a, b);
+  else setLoopTimes(a, nearestOnset([...state.onsets, songStop()].filter((s) => s > a + 1e-3), t) ?? b);
 });
 tl.addEventListener('pointerup', () => {
   if (drag && drag.part !== 'none') jumpToLoop();
