@@ -3,11 +3,13 @@
 //
 // Prsty: 1 = palec ... 5 = malicek. Leva ruka = zrcadlo prave (vyska -> -vyska),
 // barva klavesy (cerna/bila) se bere z puvodni vysky.
-import { isBlack, onsetGroups } from './music.js';
+import { isBlack, onsetGroups } from './music';
+import type { HandKey, Note } from './types';
 
+type Span = [number, number, number, number, number, number];
 // Rozpeti mezi prsty prave ruky v pultonech (Parncutt 1997, tab. 1):
 // [MinPrac, MinComf, MinRel, MaxRel, MaxComf, MaxPrac]
-const SPAN = {
+const SPAN: Record<string, Span> = {
   '1-2': [-5, -3, 1, 5, 8, 10],
   '1-3': [-4, -2, 3, 7, 10, 12],
   '1-4': [-3, -1, 5, 9, 12, 14],
@@ -23,7 +25,7 @@ const IMPOSSIBLE = 50;
 const SAME_KEY = 2;                         // ruka stoji: stejna klavesa jinym prstem
 
 // Cena rozpeti 'span' (pultony, smer od nizsiho prstu k vyssimu) pro dvojici prstu lo < hi.
-function spanCost(lo, hi, span, { relaxed = true } = {}) {
+function spanCost(lo: number, hi: number, span: number, { relaxed = true } = {}): number {
   const [minP, minC, minR, maxR, maxC, maxP] = SPAN[`${lo}-${hi}`];
   let c = 0;
   if (span < minP || span > maxP) c += IMPOSSIBLE;
@@ -41,7 +43,7 @@ function spanCost(lo, hi, span, { relaxed = true } = {}) {
 // Cena prechodu jedne noty na druhou (a -> b), q = zrcadlena vyska, p = puvodni.
 // gap = pauza mezi tony (<= 0.06 s = legato), shape = akord -> akord (posouva se cely tvar ruky).
 // still = ruka stoji v jedne poloze (pasaz se vejde do peti prstu).
-export function stepCost(fa, qa, pa, fb, qb, pb, gap = 0, shape = false, still = false) {
+export function stepCost(fa: number, qa: number, pa: number, fb: number, qb: number, pb: number, gap = 0, shape = false, still = false): number {
   const base = stepCostInner(fa, qa, pa, fb, qb, pb, gap, shape, still);
   // Skok vetsi nez kvinta neni "nataheni prstu", ale presun ruky (legato zajisti pedal):
   // pevna cena za skok misto penalizace rozpeti - jinak model rve palec na cerne, aby skok obejmul.
@@ -51,7 +53,7 @@ export function stepCost(fa, qa, pa, fb, qb, pb, gap = 0, shape = false, still =
   return Math.min(base, 3 + 0.15 * d + black);
 }
 
-function stepCostInner(fa, qa, pa, fb, qb, pb, gap, shape, still) {
+function stepCostInner(fa: number, qa: number, pa: number, fb: number, qb: number, pb: number, gap: number, shape: boolean, still: boolean): number {
   if (fa === fb) {
     if (qa === qb) return 0;
     const d = Math.abs(qb - qa);
@@ -89,7 +91,7 @@ function stepCostInner(fa, qa, pa, fb, qb, pb, gap, shape, still) {
 // Cena jedne noty (nezavisla na sousedech).
 // Palec a malicek patri na bile klavesy, 2-3-4 na cerne (Yamaha, pianoscales.org). Vyjimka:
 // v akordech a oktavach je palec na cerne bezny (B dur kvintakord), proto tam jen mirne.
-export function noteCost(f, p, inChord = false, still = false) {
+export function noteCost(f: number, p: number, inChord = false, still = false): number {
   let c = 0;
   if (f === 4 || f === 5) c += 0.5;          // pravidlo 6: slabe prsty (Parncutt: 1; 0.5 = radsi poloha nez prekladani)
   if (f === 1 && isBlack(p)) c += inChord ? 1 : still ? 3 : 5;             // pravidlo 10: palec na cerne
@@ -98,7 +100,7 @@ export function noteCost(f, p, inChord = false, still = false) {
 }
 
 // Tri po sobe jdouci jednotlive noty (pravidla 4, 5, 7).
-export function tripleCost(f1, q1, f2, q2, f3, q3) {
+export function tripleCost(f1: number, q1: number, f2: number, q2: number, f3: number, q3: number): number {
   let c = 0;
   if (new Set([f1, f2, f3]).size === 3 && [f1, f2, f3].every((f) => f >= 3)) c += 0.5; // pravidlo 7: 3-4-5
   // Podklad / preklad, po kterem se melodie hned vrati a vse se vejde do polohy, je zbytecny:
@@ -118,9 +120,9 @@ export function tripleCost(f1, q1, f2, q2, f3, q3) {
 }
 
 // Vsechny prstoklady akordu: rostouci prsty pro rostouci (zrcadlene) vysky.
-function chordFingerings(k) {
-  const out = [];
-  const rec = (start, acc) => {
+function chordFingerings(k: number): number[][] {
+  const out: number[][] = [];
+  const rec = (start: number, acc: number[]) => {
     if (acc.length === k) { out.push(acc); return; }
     for (let f = start; f <= 5 - (k - acc.length - 1); f++) rec(f + 1, [...acc, f]);
   };
@@ -131,10 +133,10 @@ function chordFingerings(k) {
 // Ucebnicove prstoklady souzvuku (v zrcadlenych souradnicich plati pro obe ruce):
 // tercie+tercie (zakladni tvar) 1-3-5, tercie+kvarta 1-2-5, kvarta+tercie 1-3-5,
 // kvinta az oktava 1-5. Leva ruka tak dostane 5-3-1, 5-3-1 (1. obrat), 5-2-1 (2. obrat).
-function textbook(qs) {
+function textbook(qs: number[]): number[] | null {
   const iv = qs.slice(1).map((q, i) => q - qs[i]);
   if (iv.length === 2) {
-    const third = (x) => x === 3 || x === 4;
+    const third = (x: number) => x === 3 || x === 4;
     if (third(iv[0]) && third(iv[1])) return [1, 3, 5];
     if (third(iv[0]) && iv[1] === 5) return [1, 2, 5];
     if (iv[0] === 5 && third(iv[1])) return [1, 3, 5];
@@ -143,7 +145,7 @@ function textbook(qs) {
   return null;
 }
 
-function verticalCost(fs, qs, ps, still) {
+function verticalCost(fs: number[], qs: number[], ps: number[], still: boolean): number {
   let c = 0;
   const tb = textbook(qs);
   if (tb && tb.some((f, i) => f !== fs[i])) c += fs.length === 3 ? 2 : 1;   // jiny nez ucebnicovy tvar
@@ -155,20 +157,25 @@ function verticalCost(fs, qs, ps, still) {
   return c;
 }
 
+interface FingerEvent {
+  t: number; end: number; ns: Note[]; qs: number[]; ps: number[];
+  still: boolean; opts: { fs: number[]; cost: number }[];
+}
+
 /**
  * Prida notam jedne ruky vlastnost f (prst 1-5).
  * notes: [{p, s, e}], hand: 'L' | 'R'
  */
-export function fingerHand(notes, hand) {
+export function fingerHand(notes: Note[], hand: HandKey): Note[] {
   if (!notes.length) return notes;
   const mirror = hand === 'L' ? -1 : 1;
-  const events = onsetGroups(notes).map((g) => {
+  const events: FingerEvent[] = onsetGroups(notes).map((g) => {
     let ns = [...g.notes].sort((a, b) => mirror * (a.p - b.p));
     if (ns.length > 5) {                    // vic nez 5 not jedna ruka nezahraje - prsty jen 5 nejblizsim
       ns.slice(5).forEach((n) => { n.f = 0; });
       ns = ns.slice(0, 5);
     }
-    return { t: g.t, end: Math.max(...ns.map((n) => n.e)), ns, qs: ns.map((n) => mirror * n.p), ps: ns.map((n) => n.p) };
+    return { t: g.t, end: Math.max(...ns.map((n) => n.e)), ns, qs: ns.map((n) => mirror * n.p), ps: ns.map((n) => n.p), still: false, opts: [] };
   });
   // Ruka stoji v poloze, kdyz se okoli (+-3 udalosti do 1,5 s) vejde do peti prstu (<= 7 pultonu).
   // Klavirista pak nepodklada a palec da klidne na cernou (Levels: G#5 F#5 E5 C#5 = 5 4 3 2).
@@ -190,11 +197,11 @@ export function fingerHand(notes, hand) {
   // nestoji nic - jinak by model zacinal levou rukou C dur ctyrkou, aby usetril "slaby prst".
   events.forEach((ev, i) => {
     if (ev.ns.length !== 1) return;
-    const prev = events[i - 1], next = events[i + 1];
+    const prev = events[i - 1] as FingerEvent | undefined, next = events[i + 1] as FingerEvent | undefined;
     const startEdge = !prev || ev.t - prev.end > 0.5;
     const endEdge = !next || next.t - ev.end > 0.5;
     const q = ev.qs[0];
-    const above = (o) => !o || o.ns.length !== 1 || q >= o.qs[0];
+    const above = (o: FingerEvent | undefined) => !o || o.ns.length !== 1 || q >= o.qs[0];
     const turn = prev && next && prev.ns.length === 1 && next.ns.length === 1 && q > prev.qs[0] && q > next.qs[0];
     if ((startEdge && above(next)) || (endEdge && above(prev)) || turn) {
       if (!isBlack(ev.ps[0])) for (const o of ev.opts) if (o.fs[0] === 5) o.cost -= 1;   // malicek jen na bile
@@ -203,7 +210,7 @@ export function fingerHand(notes, hand) {
 
   // Prechod mezi udalostmi A -> B: kazda nota B se porovna s notou A, ktera ma stejny prst,
   // jinak s nejblizsi vyskou. Pauza mezi udalostmi dava ruce cas se presunout -> levnejsi.
-  const trans = (A, fa, B, fb) => {
+  const trans = (A: FingerEvent, fa: number[], B: FingerEvent, fb: number[]) => {
     let c = 0;
     for (let j = 0; j < B.ns.length; j++) {
       let i = fa.indexOf(fb[j]);
@@ -223,8 +230,8 @@ export function fingerHand(notes, hand) {
 
   // Viterbi druheho radu: stav = (prstoklad predchozi udalosti, prstoklad aktualni).
   const m = events.length;
-  let dp = events[0].opts.map((o) => [o.cost]);                 // dp[j][i]: j = predchozi (zde jen 1 sloupec)
-  const back = [];
+  let dp: number[][] = events[0].opts.map((o) => [o.cost]);   // dp[j][i]: j = predchozi (zde jen 1 sloupec)
+  const back: number[][][] = [];
   if (m > 1) {
     const B = events[1], A = events[0];
     dp = A.opts.map((oa) => B.opts.map((ob) => oa.cost + ob.cost + trans(A, oa.fs, B, ob.fs)));
@@ -255,7 +262,7 @@ export function fingerHand(notes, hand) {
   }
 
   // Zpetny pruchod
-  const choice = new Array(m);
+  const choice = new Array<number>(m);
   if (m === 1) {
     choice[0] = dp.reduce((bi, row, i) => (row[0] < dp[bi][0] ? i : bi), 0);
   } else {
@@ -269,7 +276,7 @@ export function fingerHand(notes, hand) {
   return notes;
 }
 
-export function fingerAll(notes) {
+export function fingerAll(notes: Note[]): Note[] {
   fingerHand(notes.filter((n) => n.h !== 'L'), 'R');
   fingerHand(notes.filter((n) => n.h === 'L'), 'L');
   return notes;

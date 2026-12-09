@@ -1,16 +1,16 @@
 # Teorie a plán: obtížnosti a prstoklad
 
 Tahle složka vysvětluje hudební teorii a algoritmy, na kterých stojí body 2 (verze skladby
-různé obtížnosti) a 4 (rady, kterým prstem hrát). Kód je ve `web/js/`, testy v `tests/`.
+různé obtížnosti) a 4 (rady, kterým prstem hrát). Kód je ve `web/src/lib/`, testy v `tests/`.
 
 | Dokument | O čem je | Kód |
 |---|---|---|
-| [01-analyza.md](01-analyza.md) | tempo, doby, takt, akordy, tónina | `analysis.js` |
-| [02-prstoklad.md](02-prstoklad.md) | pravidla prstokladu a jejich výpočet | `fingering.js` |
-| [03-ruce.md](03-ruce.md) | rozdělení not mezi ruce, přehazování rukou | `hands.js` |
-| [04-aranzovani.md](04-aranzovani.md) | žebřík verzí (zjednodušení ⊂ originál ⊂ rozšíření), kde je originál podle obtížnosti | `arrange.js` |
+| [01-analyza.md](01-analyza.md) | tempo, doby, takt, akordy, tónina | `analysis.ts` |
+| [02-prstoklad.md](02-prstoklad.md) | pravidla prstokladu a jejich výpočet | `fingering.ts` |
+| [03-ruce.md](03-ruce.md) | rozdělení not mezi ruce, přehazování rukou | `hands.ts` |
+| [04-aranzovani.md](04-aranzovani.md) | žebřík verzí (zjednodušení ⊂ originál ⊂ rozšíření), kde je originál podle obtížnosti | `arrange.ts` |
 | [05-detekce-videa.md](05-detekce-videa.md) | jak se noty čtou z videa | `note_detector.py`, `audio_octave.py` |
-| [06-notovy-zapis.md](06-notovy-zapis.md) | export do notového zápisu (MusicXML) s prstokladem | `musicxml.js` |
+| [06-notovy-zapis.md](06-notovy-zapis.md) | export do notového zápisu (MusicXML) s prstokladem | `musicxml.ts` |
 
 ## Jak to do sebe zapadá
 
@@ -18,20 +18,20 @@ různé obtížnosti) a 4 (rady, kterým prstem hrát). Kód je ve `web/js/`, te
 video ──► noty (výška, začátek, konec, ruka podle barvy)            note_detector.py
             │
             ▼
-      analýza: sledování dob (i proměnné tempo), takt, akordy, tónina analysis.js
+      analýza: sledování dob (i proměnné tempo), takt, akordy, tónina analysis.ts
             │
             ▼
-      úroveň 1–5: melodie / bas / kvinty / originál / ozdoby        arrange.js
+      úroveň 1–5: melodie / bas / kvinty / originál / ozdoby        arrange.ts
             │
             ▼
-      ruce: dorovnání (nota do druhé ruky, když je akord moc široký) hands.js
+      ruce: dorovnání (nota do druhé ruky, když je akord moc široký) hands.ts
             │
             ▼
-      prstoklad: dynamické programování nad pravidly                fingering.js
+      prstoklad: dynamické programování nad pravidly                fingering.ts
             │
             ▼
-      přehrávač: padající noty, písmena, prsty, smyčka, tempo        render.js, audio.js
-      notový zápis: MusicXML s prstokladem                          musicxml.js
+      přehrávač: padající noty, písmena, prsty, smyčka, tempo        render.ts, audio.ts
+      notový zápis: MusicXML s prstokladem                          musicxml.ts
 ```
 
 Všechno po analýze běží v prohlížeči, takže funguje i pro libovolný `.mid` soubor, nejen pro

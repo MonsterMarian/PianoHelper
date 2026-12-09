@@ -3,11 +3,11 @@ server.py - Lokalni server pro webovy prehravac PianoHelper.
 
     python server.py            -> http://localhost:8000
 
-Servíruje slozku web/ a API pro prevod YouTube videa na skladbu:
+Servíruje sestaveny prehravac (web/dist, `npm run build`), skladby z web/public/songs a API pro prevod YouTube videa na skladbu:
     GET  /api/health
     POST /api/convert   {"url": "...", "start_note": "E2"}   -> {"id": ...}
     GET  /api/jobs/<id>                                       -> {"status", "last_line", "song"}
-Prevod spousti main.py jako samostatny proces; vysledek se ulozi do web/songs/.
+Prevod spousti main.py jako samostatny proces; vysledek se ulozi do web/public/songs/.
 """
 import json
 import os
@@ -20,15 +20,16 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-WEB = os.path.join(ROOT, 'web')
+DIST = os.path.join(ROOT, 'web', 'dist')
+SONGS = os.path.join(ROOT, 'web', 'public', 'songs')
 YOUTUBE = re.compile(r'^https://(www\.|m\.|music\.)?(youtube\.com/(watch\?v=|shorts/)|youtu\.be/)[\w-]{6,}[\w&=%.-]*$')
 NOTE = re.compile(r'^[A-Ga-g][#b]?[0-8]$')
 JOBS = {}
 
 
 def song_index():
-    """Seznam skladeb ze slozky web/songs (staticky index.json slouzi jen bez serveru)."""
-    songs_dir = os.path.join(WEB, 'songs')
+    """Seznam skladeb ze slozky web/public/songs (staticky index.json slouzi jen bez serveru)."""
+    songs_dir = SONGS
     out = []
     for name in sorted(os.listdir(songs_dir)):
         if not name.endswith('.json') or name == 'index.json':
@@ -48,7 +49,7 @@ def song_index():
 def run_job(job_id, url, start_note):
     job = JOBS[job_id]
     cmd = [sys.executable, os.path.join(ROOT, 'main.py'), url,
-           '--output', os.path.join(ROOT, 'output', job_id), '--library', os.path.join(WEB, 'songs'), '--skip-sheet']
+           '--output', os.path.join(ROOT, 'output', job_id), '--library', SONGS, '--skip-sheet']
     if start_note:
         cmd += ['--start-note', start_note]
     env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1'}
@@ -104,6 +105,12 @@ class Handler(SimpleHTTPRequestHandler):
         threading.Thread(target=run_job, args=(job_id, url, start), daemon=True).start()
         return self._json(202, JOBS[job_id])
 
+    def translate_path(self, path):
+        # skladby primo ze zdrojove slozky: nove prevedene jsou videt bez noveho buildu
+        if path.startswith('/songs/'):
+            return os.path.join(SONGS, os.path.basename(path.split('?')[0].split('#')[0]))
+        return super().translate_path(path)
+
     def end_headers(self):
         # knihovna se meni za behu - nekesovat JSON
         if self.path.endswith('.json'):
@@ -116,8 +123,11 @@ class Handler(SimpleHTTPRequestHandler):
 
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
-    os.makedirs(os.path.join(WEB, 'songs'), exist_ok=True)
-    server = ThreadingHTTPServer(('127.0.0.1', port), partial(Handler, directory=WEB))
+    os.makedirs(SONGS, exist_ok=True)
+    if not os.path.isfile(os.path.join(DIST, 'index.html')):
+        print('Chybi web/dist - nejdriv spust: npm install && npm run build')
+        sys.exit(1)
+    server = ThreadingHTTPServer(('127.0.0.1', port), partial(Handler, directory=DIST))
     print(f"PianoHelper bezi na http://localhost:{port}  (Ctrl+C = konec)")
     try:
         server.serve_forever()

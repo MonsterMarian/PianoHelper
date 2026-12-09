@@ -1,6 +1,6 @@
 # 03 – Ruce: která ruka hraje kterou notu
 
-Kód: `web/js/hands.js`, barevné rozdělení v `note_detector.py` (`assign_hands`).
+Kód: `web/src/lib/hands.ts`, barevné rozdělení v `note_detector.py` (`assign_hands`).
 
 ## 1. Z videa podle barvy
 

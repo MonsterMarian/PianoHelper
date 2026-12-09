@@ -1,16 +1,17 @@
-// node --test tests/
-import test from 'node:test';
+// npm test (Vitest)
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { noteName, onsetGroups } from '../web/js/music.js';
-import { estimateGrid, matchChord, detectKey, chordTrack } from '../web/js/analysis.js';
-import { fingerHand } from '../web/js/fingering.js';
-import { splitHands, rebalanceHands } from '../web/js/hands.js';
-import { arrange } from '../web/js/arrange.js';
-import * as arrangeMod from '../web/js/arrange.js';
+import { noteName, onsetGroups } from '../web/src/lib/music';
+import { estimateGrid, matchChord, detectKey, chordTrack } from '../web/src/lib/analysis';
+import { fingerHand } from '../web/src/lib/fingering';
+import { splitHands, rebalanceHands } from '../web/src/lib/hands';
+import { arrange } from '../web/src/lib/arrange';
+import * as arrangeMod from '../web/src/lib/arrange';
+import type { HandKey, Note } from '../web/src/lib/types';
 
-const seq = (ps, dt = 0.3) => ps.map((p, i) => ({ p, s: i * dt, e: i * dt + dt * 0.9 }));
-const fingers = (ps, hand = 'R') => fingerHand(seq(ps), hand).map((n) => n.f).join('');
-const chord = (ps, hand) => fingerHand(ps.map((p) => ({ p, s: 0, e: 1 })), hand).sort((a, b) => a.p - b.p).map((n) => n.f).join('');
+const seq = (ps: number[], dt = 0.3): Note[] => ps.map((p, i) => ({ p, s: i * dt, e: i * dt + dt * 0.9 }));
+const fingers = (ps: number[], hand: HandKey = 'R') => fingerHand(seq(ps), hand).map((n) => n.f).join('');
+const chord = (ps: number[], hand: HandKey) => fingerHand(ps.map((p) => ({ p, s: 0, e: 1 })), hand).sort((a, b) => a.p - b.p).map((n) => n.f).join('');
 
 test('nazvy not', () => {
   assert.equal(noteName(60, 'intl', true), 'C4');
@@ -43,7 +44,7 @@ test('prstoklad: poloha, akordy, opakovani', () => {
 
 test('mrizka dob: tempo, metrum, prvni doba', () => {
   // 3/4, 90 BPM, prvni takt 1.0 s, bas na 1. dobe, akordy na 2. a 3., dlouhe minuty
-  const beat = 60 / 90, notes = [];
+  const beat = 60 / 90, notes: Note[] = [];
   for (let bar = 0; bar < 24; bar++) {
     const t = 1.0 + bar * 3 * beat;
     notes.push({ p: 43, s: t, e: t + beat * 0.9 });
@@ -53,11 +54,11 @@ test('mrizka dob: tempo, metrum, prvni doba', () => {
   const g = estimateGrid(notes);
   assert.ok(Math.abs(g.beat - beat) < 0.002, `doba ${g.beat}`);
   assert.equal(g.meter, 3);
-  const off = ((g.downbeat - 1.0) / (3 * beat)) % 1;
+  const off = ((g.downbeat! - 1.0) / (3 * beat)) % 1;
   assert.ok(Math.min(Math.abs(off), Math.abs(1 - Math.abs(off))) < 0.02, `prvni doba ${g.downbeat}`);
 
   // 4/4, 120 BPM, osminy v prave ruce, bas na 1. a 3. dobe, s chvenim +-15 ms (snimky videa)
-  const n2 = [];
+  const n2: Note[] = [];
   let r = 1;
   const jitter = () => ((r = (r * 16807) % 2147483647) / 2147483647 - 0.5) * 0.03;
   for (let i = 0; i < 32 * 8; i++) {
@@ -72,14 +73,14 @@ test('mrizka dob: tempo, metrum, prvni doba', () => {
 
 // zivy prednes: tempo zrychluje 84 -> 132 BPM a navic "dycha" (rubato +-4 %)
 function rubatoSong(bars = 20) {
-  const beats = [];
+  const beats: number[] = [];
   let t = 0.7;
   for (let i = 0; i < bars * 4 + 1; i++) {
     beats.push(t);
     const bpm = 84 + (48 * i) / (bars * 4);
     t += (60 / bpm) * (1 + 0.04 * Math.sin(i / 3));
   }
-  const notes = [];
+  const notes: Note[] = [];
   for (let i = 0; i < bars * 4; i++) {
     const [a, b] = [beats[i], beats[i + 1]];
     if (i % 4 === 0) notes.push({ p: 43 + ((i / 4) % 2) * 5, s: a, e: b * 0.98 + a * 0.02, h: 'L' });
@@ -110,23 +111,23 @@ test('uroven 2 pri zmene tempa: bas sedi na dobach, kazdy takt ma bas', () => {
 });
 
 test('akordy a tonina', () => {
-  const prof = (pcs) => { const p = new Array(12).fill(0); pcs.forEach((x) => { p[x] += 1; }); return p; };
-  assert.equal(matchChord(prof([0, 4, 7])).name, 'C');
-  assert.equal(matchChord(prof([9, 0, 4])).name, 'Am');
-  assert.equal(matchChord(prof([7, 11, 2, 5])).name, 'G7');
-  assert.equal(matchChord(prof([4, 7, 11]), 4).name, 'Em');
+  const prof = (pcs: number[]) => { const p = new Array(12).fill(0); pcs.forEach((x) => { p[x] += 1; }); return p; };
+  assert.equal(matchChord(prof([0, 4, 7]))!.name, 'C');
+  assert.equal(matchChord(prof([9, 0, 4]))!.name, 'Am');
+  assert.equal(matchChord(prof([7, 11, 2, 5]))!.name, 'G7');
+  assert.equal(matchChord(prof([4, 7, 11]), 4)!.name, 'Em');
   const scale = [60, 62, 64, 65, 67, 69, 71, 72, 67, 64, 60, 55, 60].map((p, i) => ({ p, s: i, e: i + (p === 60 ? 2 : 1) }));
   assert.equal(detectKey(scale).name, 'C dur');
 });
 
 test('akordy se nemeni kvuli pruchodnym tonum melodie (Oda na radost)', async () => {
   const fs = await import('node:fs');
-  const song = JSON.parse(fs.readFileSync(new URL('../web/songs/oda-na-radost.json', import.meta.url), 'utf8'));
+  const song = JSON.parse(fs.readFileSync(new URL('../web/public/songs/oda-na-radost.json', import.meta.url), 'utf8'));
   const g = estimateGrid(song.notes);
   const chords = chordTrack(song.notes, g, 39);
   // prvni 4 takty: C | G | C | G (bas C3, G2 celymi notami, melodie E E F G | G F E D | C C D E | E. D D)
   const bar = g.beat * 4;
-  const at = (t) => chords.find((c) => c.s <= t + 1e-6 && c.e > t + 1e-6)?.root;
+  const at = (t: number) => chords.find((c) => c.s <= t + 1e-6 && c.e > t + 1e-6)?.root;
   assert.deepEqual([0, 1, 2, 3].map((b) => at(b * bar)), [0, 7, 0, 7]);
   for (let b = 0; b < 4; b++) for (const k of [1, 2, 3]) assert.equal(at(b * bar + k * g.beat), [0, 7, 0, 7][b], `takt ${b + 1}, doba ${k + 1}`);
   // uroven 2: v kazdem z prvnich 4 taktu jeden bas, drzi cely takt
@@ -136,7 +137,7 @@ test('akordy se nemeni kvuli pruchodnym tonum melodie (Oda na radost)', async ()
 });
 
 test('rozdeleni rukou bez barev', () => {
-  const notes = [];
+  const notes: Note[] = [];
   for (let i = 0; i < 16; i++) {
     notes.push({ p: 72 + (i % 5), s: i * 0.5, e: i * 0.5 + 0.4, h: '' });
     if (i % 2 === 0) notes.push({ p: 48, s: i * 0.5, e: i * 0.5 + 0.9, h: '' }, { p: 55, s: i * 0.5, e: i * 0.5 + 0.9, h: '' });
@@ -147,7 +148,7 @@ test('rozdeleni rukou bez barev', () => {
 });
 
 test('prehozeni noty do druhe ruky, kdyz je akord moc siroky', () => {
-  const notes = [{ p: 50, s: 0, e: 1, h: 'R' }, { p: 67, s: 0, e: 1, h: 'R' }, { p: 72, s: 0, e: 1, h: 'R' }, { p: 43, s: 0, e: 1, h: 'L' }];
+  const notes: Note[] = [{ p: 50, s: 0, e: 1, h: 'R' }, { p: 67, s: 0, e: 1, h: 'R' }, { p: 72, s: 0, e: 1, h: 'R' }, { p: 43, s: 0, e: 1, h: 'L' }];
   rebalanceHands(notes);
   assert.equal(notes[0].h, 'L');
   assert.ok(notes[0].moved);
@@ -155,7 +156,7 @@ test('prehozeni noty do druhe ruky, kdyz je akord moc siroky', () => {
 
 // skladba pro aranzma: melodie + akordy ve 4/4
 function song() {
-  const beat = 0.5, notes = [];
+  const beat = 0.5, notes: Note[] = [];
   const chords = [[48, 52, 55], [53, 57, 60], [55, 59, 62], [48, 52, 55]];
   const mel = [76, 74, 72, 74, 76, 76, 76, 77, 74, 74, 74, 77, 76, 79, 79, 72];
   mel.forEach((p, i) => {
@@ -166,7 +167,7 @@ function song() {
   chords.forEach((c, b) => c.forEach((p) => notes.push({ p, s: b * 4 * beat, e: (b + 1) * 4 * beat - 0.05, h: 'L' })));
   return { notes, mel };
 }
-const sounding = (notes, h, t) => notes.filter((n) => n.h === h && n.s <= t + 0.03 && n.e > t + 0.03);
+const sounding = (notes: Note[], h: string, t: number) => notes.filter((n) => n.h === h && n.s <= t + 0.03 && n.e > t + 0.03);
 
 test('uroven 1: zjednodusena melodie - jen hlavni tony, aspon 0.6 s od sebe', () => {
   const { notes, mel } = song();
@@ -179,13 +180,13 @@ test('uroven 1: zjednodusena melodie - jen hlavni tony, aspon 0.6 s od sebe', ()
   assert.deepEqual(out.map((n) => n.p), mel.filter((_, i) => i % 2 === 0));
   assert.ok(onsetGroups(out).every((g) => g.notes.length === 1));
   for (let i = 1; i < out.length; i++) assert.ok(out[i].s - out[i - 1].s > 0.9);
-  assert.ok(out.every((n) => n.f >= 1 && n.f <= 5));
+  assert.ok(out.every((n) => n.f! >= 1 && n.f! <= 5));
 });
 
 test('zacatecnik: dlouhy ton na konci okna + ton na dobe nesmi byt tesne po sobe', async () => {
-  const { simplifyMelody } = await import('../web/js/arrange.js');
+  const { simplifyMelody } = await import('../web/src/lib/arrange');
   const grid = { beats: Array.from({ length: 24 }, (_, i) => i * 0.5), beat: 0.5, meter: 4 };
-  const mel = [[60, 0.3, 0.4], [64, 0.8, 1.6], [67, 1.0, 1.4], [65, 2.0, 2.4], [64, 3.0, 3.4]].map(([p, s, e]) => ({ p, s, e, h: 'R' }));
+  const mel = [[60, 0.3, 0.4], [64, 0.8, 1.6], [67, 1.0, 1.4], [65, 2.0, 2.4], [64, 3.0, 3.4]].map(([p, s, e]): Note => ({ p, s, e, h: 'R' }));
   const out = simplifyMelody(mel, grid, 4);
   for (let i = 1; i < out.length; i++) assert.ok(out[i].s - out[i - 1].s >= 0.55, out.map((n) => `${n.p}@${n.s}`).join(' '));
 });
@@ -213,14 +214,14 @@ test('uroven 2: melodie + jeden bas na takt, leva ruka pod melodii', () => {
   const melodyLow = Math.min(...out.filter((n) => n.h === 'R').map((n) => n.p));
   assert.ok(Math.max(...lh.map((n) => n.p)) < melodyLow);
   assert.deepEqual(lh.filter((n) => n.s === 0).map((n) => n.p % 12), [0]);   // C dur: C
-  assert.ok(out.every((n) => n.f >= 1 && n.f <= 5));
+  assert.ok(out.every((n) => n.f! >= 1 && n.f! <= 5));
 });
 
 test('uroven 3 = original, 4 a 5 = original + pridane noty, ruka nikdy pres oktavu', () => {
   const { notes } = song();
   assert.equal(arrange(notes, 3).length, notes.length);
-  const key = (n) => `${n.p}@${n.s.toFixed(3)}`;
-  const counts = [];
+  const key = (n: Note) => `${n.p}@${n.s.toFixed(3)}`;
+  const counts: number[] = [];
   for (const level of [4, 5]) {
     const out = arrange(notes, level);
     const keys = new Set(out.map(key));
@@ -238,26 +239,26 @@ test('uroven 3 = original, 4 a 5 = original + pridane noty, ruka nikdy pres okta
 });
 
 test('urovne: snazsi = jen tony originalu, tezsi = cely original + pridane; tezka skladba ma original vys', async () => {
-  const { levelsFor } = await import('../web/js/arrange.js');
+  const { levelsFor } = await import('../web/src/lib/arrange');
   const fs = await import('node:fs');
-  const ode = JSON.parse(fs.readFileSync(new URL('../web/songs/oda-na-radost.json', import.meta.url), 'utf8')).notes;
+  const ode = JSON.parse(fs.readFileSync(new URL('../web/public/songs/oda-na-radost.json', import.meta.url), 'utf8')).notes;
   // husta skladba: sestnactiny v obou rukou, akordy -> velmi tezka
-  const dense = [];
+  const dense: Note[] = [];
   for (let i = 0; i < 160; i++) {
     const t = i * 0.125;
     [72 + (i % 5), 67 + (i % 3)].forEach((p) => dense.push({ p, s: t, e: t + 0.11, h: 'R' }));
     [36 + (i % 4) * 2, 48].forEach((p) => dense.push({ p, s: t, e: t + 0.11, h: 'L' }));
   }
   // stredne tezka: osminy v prave, v leve kvinty a vyplne -> original na 4
-  const medium = [];
+  const medium: Note[] = [];
   for (let i = 0; i < 120; i++) {
     const t = i * 0.25;
     medium.push({ p: 72 + [0, 2, 4, 7][i % 4], s: t, e: t + 0.22, h: 'R' });
     if (i % 2) medium.push({ p: 60, s: t, e: t + 0.2, h: 'L' });
     else [48, 55].forEach((p) => medium.push({ p: p + (i % 8 ? 2 : 0), s: t, e: t + 0.45, h: 'L' }));
   }
-  const key = (n) => `${n.p}@${n.s.toFixed(3)}`;
-  for (const [name, notes, origAt] of [['oda', ode, 3], ['song', song().notes, 3], ['medium', medium, 4], ['dense', dense, 5]]) {
+  const key = (n: Note) => `${n.p}@${n.s.toFixed(3)}`;
+  for (const [name, notes, origAt] of [['oda', ode, 3], ['song', song().notes, 3], ['medium', medium, 4], ['dense', dense, 5]] as [string, Note[], number][]) {
     const levels = levelsFor(splitHands(notes.map((n) => ({ ...n, h: n.h || '' }))));
     assert.equal(levels.findIndex((l) => l.key === 'original') + 1, origAt, name);
     const orig = new Set(notes.map(key));
@@ -272,10 +273,10 @@ test('urovne: snazsi = jen tony originalu, tezsi = cely original + pridane; tezk
 });
 
 test('MusicXML: kazdy takt ma spravnou delku, zadna nota se neztrati', async () => {
-  const { toMusicXML } = await import('../web/js/musicxml.js');
+  const { toMusicXML } = await import('../web/src/lib/musicxml');
   const fs = await import('node:fs');
-  const ode = JSON.parse(fs.readFileSync(new URL('../web/songs/oda-na-radost.json', import.meta.url), 'utf8')).notes;
-  for (const [name, notes] of [['oda', ode], ['rubato', rubatoSong().notes]]) {
+  const ode = JSON.parse(fs.readFileSync(new URL('../web/public/songs/oda-na-radost.json', import.meta.url), 'utf8')).notes;
+  for (const [name, notes] of [['oda', ode], ['rubato', rubatoSong().notes]] as [string, Note[]][]) {
     const grid = estimateGrid(notes);
     for (const level of [1, 2, 3, 4, 5]) {
       const arranged = arrange(notes, level, grid);
@@ -299,7 +300,7 @@ test('MusicXML: kazdy takt ma spravnou delku, zadna nota se neztrati', async () 
 });
 
 test('rozsah klaviatury: standardni velikosti, posun za skladbou, vlastni', async () => {
-  const { keyRange, layoutKeys } = await import('../web/js/render.js');
+  const { keyRange, layoutKeys } = await import('../web/src/lib/render');
   assert.deepEqual(keyRange('88', 60, 72), [21, 108]);
   assert.deepEqual(keyRange('61', 48, 79), [36, 96]);                 // skladba se vejde
   assert.deepEqual(keyRange('49', 60, 93), [48, 96]);                 // posun o oktavu nahoru
@@ -308,13 +309,13 @@ test('rozsah klaviatury: standardni velikosti, posun za skladbou, vlastni', asyn
   assert.deepEqual(keyRange('custom', 60, 72, { lo: 48, hi: 84 }), [48, 84]);
   const [lo, hi] = keyRange('auto', 64, 67);
   assert.ok(lo <= 60 && hi >= 67 && hi - lo >= 24);                    // C4 + aspon 2 oktavy
-  const whites = (r) => [...layoutKeys(r[0], r[1], 1000).keys.values()].filter((k) => !k.black).length;
+  const whites = (r: [number, number]) => [...layoutKeys(r[0], r[1], 1000).keys.values()].filter((k) => !k.black).length;
   assert.equal(whites(keyRange('88', 60, 72)), 52);
   assert.equal(whites(keyRange('61', 60, 72)), 36);
 });
 
 test('usek po taktech: prichyceni, posun, okraje skladby', async () => {
-  const { barTimes, barAt, loopBars, loopFromTimes, shiftLoop } = await import('../web/js/loop.js');
+  const { barTimes, barAt, loopBars, loopFromTimes, shiftLoop } = await import('../web/src/lib/loop');
   const grid = { beats: Array.from({ length: 40 }, (_, i) => 1 + i * 0.5), meter: 4, beat: 0.5 };   // takt = 2 s, od 1.0 s
   const bars = barTimes(grid, 20.5);
   assert.deepEqual(bars.slice(0, 4), [1, 3, 5, 7]);
@@ -333,7 +334,7 @@ test('usek po taktech: prichyceni, posun, okraje skladby', async () => {
 });
 
 test('usek od noty k note: takty, ktere pokryva, prichyceni, posun o stejny pocet not', async () => {
-  const { barTimes, loopTimes, nearestOnset, shiftByNotes } = await import('../web/js/loop.js');
+  const { barTimes, loopTimes, nearestOnset, shiftByNotes } = await import('../web/src/lib/loop');
   const grid = { beats: Array.from({ length: 40 }, (_, i) => 1 + i * 0.5), meter: 4, beat: 0.5 };   // takt = 2 s, od 1.0 s
   const bars = barTimes(grid, 20.5);
   // 4.5 s (takt 2, 4. doba) -> 7.5 s (takt 4, 2. doba): pokryva takty 2-4, neni na hranach taktu
@@ -351,16 +352,16 @@ test('usek od noty k note: takty, ktere pokryva, prichyceni, posun o stejny poce
 });
 
 test('cile prstu: cislo prstu na klavese, kterou zahraje (i u oktav)', async () => {
-  const { fingerTargets } = await import('../web/js/hands.js');
+  const { fingerTargets } = await import('../web/src/lib/hands');
   // oktavy pravou rukou: F3+F4, pak G3+G4 -> palec na F3, malicek na F4 (ne 1-5 vedle sebe)
-  const oct = [];
+  const oct: Note[] = [];
   [[53, 65], [55, 67]].forEach(([lo, hi], i) => {
     oct.push({ p: lo, s: i, e: i + 0.9, h: 'R', f: 1 }, { p: hi, s: i, e: i + 0.9, h: 'R', f: 5 });
   });
   const t = fingerTargets(oct, 0.1).R;
   assert.deepEqual(t.map((x) => [x.f, x.p, x.dt]), [[1, 53, 0], [5, 65, 0]]);
   // C dur nahoru: v case 0 jsou videt prsty 1 2 3 na C D E, pak podklad (1 na F se uz nepocita, palec ma cil C)
-  const seq = [60, 62, 64, 65, 67].map((p, i) => ({ p, s: i * 0.5, e: i * 0.5 + 0.45, h: 'R' }));
+  const seq = [60, 62, 64, 65, 67].map((p, i): Note => ({ p, s: i * 0.5, e: i * 0.5 + 0.45, h: 'R' }));
   fingerHand(seq, 'R');
   const at0 = fingerTargets(seq, 0, 1.2).R;
   assert.deepEqual(at0.map((x) => [x.f, x.p]), [[1, 60], [2, 62], [3, 64]]);
@@ -371,10 +372,10 @@ test('cile prstu: cislo prstu na klavese, kterou zahraje (i u oktav)', async () 
 test('prstoklad akordu podle ucebnic: zakladni tvar a obraty, staccato = presun ruky', () => {
   // Ma Meilleure Ennemie, leva ruka: Em (E G H) - Hm/D (D F# H) - Am/C (C E A), kratke akordy s pauzou
   const prog = [[52, 55, 59], [50, 54, 59], [48, 52, 57], [52, 55, 59]];
-  const notes = [];
+  const notes: Note[] = [];
   prog.forEach((c, i) => c.forEach((p) => notes.push({ p, s: i * 0.5, e: i * 0.5 + 0.2 })));
   fingerHand(notes, 'L');
-  const fing = prog.map((c, i) => c.map((p) => notes.find((n) => n.p === p && n.s === i * 0.5).f).join(''));
+  const fing = prog.map((c, i) => c.map((p) => notes.find((n) => n.p === p && n.s === i * 0.5)!.f).join(''));
   assert.deepEqual(fing, ['531', '531', '531', '531']);
   // obraty v prave ruce: C dur 1. obrat (E G C) = 1-2-5, 2. obrat (G C E) = 1-3-5
   assert.equal(chord([64, 67, 72], 'R'), '125');
@@ -384,16 +385,16 @@ test('prstoklad akordu podle ucebnic: zakladni tvar a obraty, staccato = presun 
 });
 
 // ABRSM: na kterych tonech je palec (jedna oktava nahoru). Pravidlo: palec jen na bilych klavesach.
-const SCALES = {   // tonika (MIDI kolem C4), palce PR, palce LR (tridy tonu 0-11)
+const SCALES: Record<string, [number, number[], number[]]> = {   // tonika (MIDI kolem C4), palce PR, palce LR (tridy tonu 0-11)
   C: [60, [0, 5], [7, 0]], G: [55, [7, 0], [2, 7]], D: [62, [2, 7], [9, 2]], A: [57, [9, 2], [4, 9]],
   E: [64, [4, 9], [11, 4]], B: [59, [11, 4], [4, 11]], F: [65, [5, 0], [0, 5]], Bb: [58, [0, 5], [2, 9]],
   Eb: [63, [5, 0], [7, 2]], Ab: [56, [0, 5], [0, 7]], Db: [61, [5, 0], [5, 0]], Gb: [54, [11, 5], [11, 5]],
 };
 const MAJOR = [0, 2, 4, 5, 7, 9, 11, 12];             // jedna oktava nahoru       // dve oktavy, jak se stupnice cvici
 test('prstoklad: vsech 12 durovych stupnic - palec jen tam, kde ho ma ucebnice (ABRSM), nikdy na cerne', () => {
-  const bad = [];
+  const bad: string[] = [];
   for (const [name, [tonic, rh, lh]] of Object.entries(SCALES)) {
-    for (const [hand, exp, base] of [['R', rh, tonic], ['L', lh, tonic - 12]]) {
+    for (const [hand, exp, base] of [['R', rh, tonic], ['L', lh, tonic - 12]] as [HandKey, number[], number][]) {
       const notes = fingerHand(seq(MAJOR.map((i) => base + i)), hand);
       const thumbs = [...new Set(notes.filter((n) => n.f === 1).map((n) => n.p % 12))].sort((a, b) => a - b);
       const black = notes.filter((n) => n.f === 1 && [1, 3, 6, 8, 10].includes(n.p % 12)).length;
@@ -406,24 +407,24 @@ test('prstoklad: vsech 12 durovych stupnic - palec jen tam, kde ho ma ucebnice (
 
 test('prstoklad jako klaviristka (Levels): ruka stoji v poloze -> palec na cerne, zadne zbytecne krizeni', () => {
   // C#6 samotne, pak E6 + G#6, dokola: palec na C#6 (ruka se nehybe)
-  const a = [];
+  const a: Note[] = [];
   for (let i = 0; i < 8; i++) a.push({ p: 88, s: i * 0.47, e: i * 0.47 + 0.2 }, { p: 92, s: i * 0.47, e: i * 0.47 + 0.2 }, { p: 85, s: i * 0.47 + 0.23, e: i * 0.47 + 0.43 });
   fingerHand(a, 'R');
   assert.ok(a.filter((n) => n.p === 85).slice(1, -1).every((n) => n.f === 1), a.filter((n) => n.p === 85).map((n) => n.f).join(''));
   // G#5 F#5 E5 C#5 E5 C#5: melodie se vraci v poloze -> zadny podklad ani preklad
   const m = fingerHand(seq([80, 78, 76, 73, 76, 73], 0.25), 'R');
-  for (let i = 1; i < m.length; i++) assert.ok((m[i].p - m[i - 1].p) * (m[i].f - m[i - 1].f) > 0, m.map((n) => n.f).join(''));
+  for (let i = 1; i < m.length; i++) assert.ok((m[i].p - m[i - 1].p) * (m[i].f! - m[i - 1].f!) > 0, m.map((n) => n.f).join(''));
 });
 
 test('nazvy not podle toniny: becka v b-tonina ch, krizky jinde', async () => {
-  const { usesFlats } = await import('../web/js/music.js');
+  const { usesFlats } = await import('../web/src/lib/music');
   assert.equal(noteName(70, 'intl', false, usesFlats({ tonic: 7, mode: 'moll' })), 'B♭');   // g moll
   assert.equal(noteName(70, 'cz', false, usesFlats({ tonic: 5, mode: 'dur' })), 'B');        // F dur, cesky B
   assert.equal(noteName(66, 'intl', false, usesFlats({ tonic: 4, mode: 'moll' })), 'F♯');   // e moll
 });
 
 test('nazvy skladeb z YouTube: bez "EASY Piano Tutorial", nazev + serie', async () => {
-  const { parseTitle, youtubeId } = await import('../web/js/titles.js');
+  const { parseTitle, youtubeId } = await import('../web/src/lib/titles');
   assert.deepEqual(parseTitle('[full] Jujutsu Kaisen OP - "Kaikai Kitan" - EASY Piano Tutorial & Sheet Music'), { name: 'Kaikai Kitan', series: 'Jujutsu Kaisen OP' });
   assert.deepEqual(parseTitle('Stromae, Pomme - Ma Meilleure Ennemie (from Arcane Season 2) | EASY Piano Tutorial'), { name: 'Ma Meilleure Ennemie', series: 'Stromae, Pomme · Arcane Season 2' });
   assert.deepEqual(parseTitle('Sufjan Stevens - Fourth Of July EASY PIANO TUTORIAL'), { name: 'Fourth Of July', series: 'Sufjan Stevens' });
@@ -434,12 +435,12 @@ test('nazvy skladeb z YouTube: bez "EASY Piano Tutorial", nazev + serie', async 
 });
 
 // ── Regrese z code review 2026-10-29 ─────────────────────────────────────────
-const grid4 = (n) => ({ beats: Array.from({ length: n }, (_, i) => i * 0.5), beat: 0.5, meter: 4, downbeat: 0 });
-const at = (out, t, h) => out.filter((n) => (h === 'L') === (n.h === 'L') && Math.abs(n.s - t) < 0.01).map((n) => n.p);
+const grid4 = (n: number) => ({ beats: Array.from({ length: n }, (_, i) => i * 0.5), beat: 0.5, meter: 4, downbeat: 0 });
+const at = (out: Note[], t: number, h: HandKey) => out.filter((n) => (h === 'L') === (n.h === 'L') && Math.abs(n.s - t) < 0.01).map((n) => n.p);
 
 test('skoro original: sestnactinovy predtakt nevytlaci akord na dobe', async () => {
-  const { levelsFor } = await import('../web/js/arrange.js');
-  const notes = [];
+  const { levelsFor } = await import('../web/src/lib/arrange');
+  const notes: Note[] = [];
   for (let b = 0; b < 40; b++) {
     const t0 = b * 2;
     [79, 76, 72].forEach((p) => notes.push({ p, s: t0, e: t0 + 0.9, h: 'R' }));             // akord na 1. dobe, melodie G5
@@ -454,7 +455,7 @@ test('skoro original: sestnactinovy predtakt nevytlaci akord na dobe', async () 
 });
 
 test('stredni: sestnactina pred dobou nevytlaci bas na dobe', () => {
-  const notes = [];
+  const notes: Note[] = [];
   for (let b = 0; b < 40; b++) {
     const t0 = b * 2;
     for (let i = 0; i < 8; i++) [72 + [0, 2, 4, 7][i % 4], 67].forEach((p) => notes.push({ p, s: t0 + i * 0.25, e: t0 + i * 0.25 + 0.22, h: 'R' }));
@@ -466,14 +467,14 @@ test('stredni: sestnactina pred dobou nevytlaci bas na dobe', () => {
 });
 
 test('zacatecnik: ton mimo dobu (predtakt) nevytlaci hlavni tony na dobach', async () => {
-  const { simplifyMelody } = await import('../web/js/arrange.js');
-  const mel = [[67, 0.5, 0.95], [72, 1.0, 1.9], [71, 1.5, 1.9], [72, 2.0, 2.9], [74, 3.0, 3.9]].map(([p, s, e]) => ({ p, s, e, h: 'R' }));
+  const { simplifyMelody } = await import('../web/src/lib/arrange');
+  const mel = [[67, 0.5, 0.95], [72, 1.0, 1.9], [71, 1.5, 1.9], [72, 2.0, 2.9], [74, 3.0, 3.9]].map(([p, s, e]): Note => ({ p, s, e, h: 'R' }));
   const out = simplifyMelody(mel, grid4(24), 4).map((n) => `${n.p}@${n.s}`);
   assert.deepEqual(out, ['72@1', '72@2', '74@3']);
 });
 
 test('snadne: drzeny akord leve ruky v pauze prave neni melodie - bas zustane', () => {
-  const notes = [];
+  const notes: Note[] = [];
   [76, 74, 72, 74, 0, 0, 0, 0, 76, 76, 76, 77, 74, 74, 74, 72].forEach((p, i) => { if (p) notes.push({ p, s: i * 0.5, e: i * 0.5 + 0.45, h: 'R' }); });
   for (let b = 0; b < 4; b++) (b === 1 ? [48, 52, 55] : [43, 55]).forEach((p) => notes.push({ p, s: b * 2, e: b * 2 + 1.95, h: 'L' }));
   for (let b = 4; b < 10; b++) {
@@ -485,7 +486,7 @@ test('snadne: drzeny akord leve ruky v pauze prave neni melodie - bas zustane', 
 
 // takt 4 (6-8 s): prava mlci, leva hraje melodii C3 D3 E3 F3; jinde bas se zmenou akordu na 3. dobe
 function lhMelodySong() {
-  const notes = [];
+  const notes: Note[] = [];
   for (let b = 0; b < 10; b++) {
     if (b === 3) { [48, 50, 52, 53].forEach((p, i) => notes.push({ p, s: 6 + i * 0.5, e: 6.45 + i * 0.5, h: 'L' })); continue; }
     [76, 74, 72, 74].forEach((p, i) => notes.push({ p, s: b * 2 + i * 0.5, e: b * 2 + i * 0.5 + 0.45, h: 'R' }, { p: p - 4, s: b * 2 + i * 0.5, e: b * 2 + i * 0.5 + 0.45, h: 'R' }));
@@ -508,12 +509,12 @@ test('snadne: bas se nedrzi pod melodii leve ruky', () => {
 
 test('arrange bere klic kroku i cislo urovne', () => {
   const { notes } = song();
-  const sig = (out) => out.map((n) => `${n.p}@${n.s.toFixed(3)}${n.h}${n.f}`).join(' ');
+  const sig = (out: Note[]) => out.map((n) => `${n.p}@${n.s.toFixed(3)}${n.h}${n.f}`).join(' ');
   assert.equal(sig(arrange(notes, 'easy')), sig(arrange(notes, 2)));
 });
 
 test('prstoklad: palec na cerne v akordu stoji 1 bod, v poloze 3, v melodii 5', async () => {
-  const { noteCost } = await import('../web/js/fingering.js');
+  const { noteCost } = await import('../web/src/lib/fingering');
   assert.equal(noteCost(1, 70, true), 1);
   assert.equal(noteCost(1, 70, true, true), 1);
   assert.equal(noteCost(1, 70, false, true), 3);
@@ -521,19 +522,19 @@ test('prstoklad: palec na cerne v akordu stoji 1 bod, v poloze 3, v melodii 5', 
 });
 
 test('prstoklad Levels: palec na C#6 od prvni do posledni noty motivu (okraje skladby)', () => {
-  const a = [];
+  const a: Note[] = [];
   for (let i = 0; i < 8; i++) a.push({ p: 88, s: i * 0.47, e: i * 0.47 + 0.2 }, { p: 92, s: i * 0.47, e: i * 0.47 + 0.2 }, { p: 85, s: i * 0.47 + 0.23, e: i * 0.47 + 0.43 });
   fingerHand(a, 'R');
   assert.ok(a.filter((n) => n.p === 85).every((n) => n.f === 1), a.filter((n) => n.p === 85).map((n) => n.f).join(''));
 });
 
 test('MusicXML: drzeny bas pod rozkladem se nezkrati (2. hlas dolni osnovy)', async () => {
-  const { toMusicXML } = await import('../web/js/musicxml.js');
+  const { toMusicXML } = await import('../web/src/lib/musicxml');
   const grid = grid4(20);
-  const notes = [{ p: 36, s: 0, e: 1.95, h: 'L', f: 5 }];                       // C2 cely takt
+  const notes: Note[] = [{ p: 36, s: 0, e: 1.95, h: 'L', f: 5 }];                       // C2 cely takt
   [43, 48, 52, 48, 43, 48, 52, 48].forEach((p, i) => notes.push({ p, s: i * 0.25, e: i * 0.25 + 0.24, h: 'L', f: 1 }));
   [72, 74, 76, 77].forEach((p, i) => notes.push({ p, s: i * 0.5, e: i * 0.5 + 0.45, h: 'R', f: i + 1 }));
-  const xml = toMusicXML(notes, grid, 'test', { tonic: 0, mode: 'dur' });
+  const xml = toMusicXML(notes, grid, 'test', { tonic: 0, mode: 'dur', score: 1, name: 'C dur' });
   const c2 = [...xml.matchAll(/<note>(?:(?!<\/note>).)*<step>C<\/step><octave>2<\/octave>(?:(?!<\/note>).)*<\/note>/g)].map((x) => x[0]);
   assert.equal(c2.length, 1, c2.join(' | '));
   assert.match(c2[0], /<duration>16<\/duration>.*<voice>6<\/voice>/);         // cela nota, 2. hlas dolni osnovy
@@ -541,7 +542,7 @@ test('MusicXML: drzeny bas pod rozkladem se nezkrati (2. hlas dolni osnovy)', as
 
 test('pokrocile: oktava rozkladu by narazila do melodie -> jiny ton akordu, zadna dira', () => {
   // C3 drzene cely takt 2x, melodie C4 v kazde dobe: oktava C4 nejde, misto ni E3
-  const notes = [];
+  const notes: Note[] = [];
   for (let b = 0; b < 8; b++) {
     notes.push({ p: 48, s: b * 2, e: b * 2 + 1.95, h: 'L' });
     [64, 67].forEach((p) => notes.push({ p, s: b * 2, e: b * 2 + 0.45, h: 'R' }));     // C dur v prave ruce
@@ -553,7 +554,7 @@ test('pokrocile: oktava rozkladu by narazila do melodie -> jiny ton akordu, zadn
 
 test('melodie leve ruky: dohra s arpeggiovanym akordem ani kratky predtakt nejsou melodie, bas jen jednou', () => {
   const grid = { ...grid4(40), beats: Array.from({ length: 40 }, (_, i) => 1 + i * 0.5) };
-  const notes = [];
+  const notes: Note[] = [];
   for (let i = 0; i < 7; i++) notes.push({ p: 72 + (i % 3), s: 1 + i * 0.5, e: 1.45 + i * 0.5, h: 'R' });
   for (let i = 0; i < 3; i++) notes.push({ p: 48, s: 1 + i, e: 1.95 + i, h: 'L' });
   [36, 43, 48].forEach((p, i) => notes.push({ p, s: 4.5 + i * 0.06, e: 6.5, h: 'L' }));      // arpeggiovany zaverecny akord
@@ -568,7 +569,7 @@ test('melodie leve ruky: dohra s arpeggiovanym akordem ani kratky predtakt nejso
 
 test('pokrocile: rozklad, ktery se pod melodii nevejde, se nepridava (zadne diry)', () => {
   // C3 drzene, melodie nizko (A3): kvinta G3 by narazila -> jen drzeny bas, zadne pridane tony
-  const notes = [];
+  const notes: Note[] = [];
   for (let b = 0; b < 8; b++) {
     notes.push({ p: 48, s: b * 2, e: b * 2 + 1.95, h: 'L' });
     [57, 59, 60, 59].forEach((p, i) => notes.push({ p, s: b * 2 + i * 0.5, e: b * 2 + i * 0.5 + 0.45, h: 'R' }));

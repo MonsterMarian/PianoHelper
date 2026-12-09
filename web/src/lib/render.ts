@@ -1,11 +1,17 @@
 // Vykresleni padajicich not a klaviatury na canvas.
-import { isBlack, noteName } from './music.js';
+import { isBlack, noteName } from './music';
+import type { Naming } from './music';
+import type { FingerTargets } from './hands';
+import type { HandKey, Loop, Note } from './types';
 
-let C = null;                        // barvy z CSS promennych (nacteno jednou, po zmene barev resetColors)
+type Colors = Record<'R' | 'Rd' | 'L' | 'Ld' | 'stage' | 'accent' | 'paper' | 'ink' | 'wrong' | 'muted', string>;
+type Layout = ReturnType<typeof layoutKeys>;
+
+let C: Colors | null = null;                        // barvy z CSS promennych (nacteno jednou, po zmene barev resetColors)
 export const resetColors = () => { C = null; };
-function colors() {
+function colors(): Colors {
   if (C) return C;
-  const v = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const v = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   C = {
     R: v('--rh'), Rd: v('--rh-deep'), L: v('--lh'), Ld: v('--lh-deep'), stage: v('--stage'),
     accent: v('--accent'), paper: v('--paper'), ink: v('--ink-on-note'), wrong: v('--wrong'), muted: v('--muted'),
@@ -14,7 +20,7 @@ function colors() {
 }
 
 // Standardni klaviatury (jako ve videich): 88 = cele piano, 61 = bezny keyboard.
-export const KEY_RANGES = {
+export const KEY_RANGES: Record<string, [number, number]> = {
   88: [21, 108],   // A0-C8
   76: [28, 103],   // E1-G7
   61: [36, 96],    // C2-C7
@@ -26,7 +32,7 @@ export const KEY_RANGES = {
  * mode: 'auto' (podle skladby), '88' | '76' | '61' | '49', 'custom' (custom = {lo, hi}).
  * Standardni rozsah se posune o oktavy, aby skladba byla videt; kdyz je skladba sirsi, rozsiri se.
  */
-export function keyRange(mode, songLo, songHi, custom) {
+export function keyRange(mode: string, songLo: number, songHi: number, custom?: { lo: number; hi: number } | null): [number, number] {
   if (mode === 'custom' && custom) return [Math.max(21, custom.lo), Math.min(108, custom.hi)];
   if (mode === 'auto' || !KEY_RANGES[mode]) {
     let lo = Math.min(songLo, 60) - 2, hi = Math.max(songHi, 60) + 2;      // C4 vzdy videt (orientace)
@@ -41,24 +47,25 @@ export function keyRange(mode, songLo, songHi, custom) {
 }
 
 // Rozlozeni klaves pro rozsah [lo, hi] (zaokrouhleno na cele bile klavesy).
-export function layoutKeys(lo, hi, width) {
+export interface KeyBox { x: number; w: number; black: boolean }
+export function layoutKeys(lo: number, hi: number, width: number) {
   while (isBlack(lo)) lo--;
   while (isBlack(hi)) hi++;
-  const whites = [];
+  const whites: number[] = [];
   for (let p = lo; p <= hi; p++) if (!isBlack(p)) whites.push(p);
   const ww = width / whites.length;
-  const keys = new Map();
+  const keys = new Map<number, KeyBox>();
   whites.forEach((p, i) => keys.set(p, { x: i * ww, w: ww, black: false }));
   for (let p = lo; p <= hi; p++) {
     if (!isBlack(p)) continue;
-    const left = keys.get(p - 1);
+    const left = keys.get(p - 1)!;
     const bw = ww * 0.6;
     keys.set(p, { x: left.x + ww - bw / 2, w: bw, black: true });
   }
   return { lo, hi, keys, ww };
 }
 
-function roundRect(ctx, x, y, w, h, r) {
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   r = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -69,22 +76,23 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function fitCanvas(canvas) {
+function fitCanvas(canvas: HTMLCanvasElement) {
   const dpr = window.devicePixelRatio || 1;
   const W = canvas.clientWidth, H = canvas.clientHeight;
   if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
   }
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d')!;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   return { ctx, W, H };
 }
 
 // Jiskry pri dopadu noty (jen kdyz cas bezi dopredu, ne pri skoku)
-let sparks = [];
-let sparked = new WeakSet();
-let sparkNotes = null;
+interface Spark { x: number; y: number; vx: number; vy: number; t0: number; color: string }
+let sparks: Spark[] = [];
+let sparked = new WeakSet<Note>();
+let sparkNotes: Note[] | null = null;
 let lastNow = 0;
 
 /**
@@ -93,7 +101,13 @@ let lastNow = 0;
  *         mine: {L, R} (ruce, ktere hraje uzivatel), pressed: Map(p -> 'ok'|'wrong'), waiting: {pitches} | null }
  * Vraci { lookahead } - kolik sekund dopredu je videt.
  */
-export function draw(canvas, opts) {
+export interface DrawOpts {
+  now: number; notes: Note[]; range: [number, number]; widthFrac?: number; pps?: number; fallFrac?: number; kbFrac?: number;
+  showLetters: boolean; naming: Naming; showFingers: boolean; loop: Loop | null; mine: Record<HandKey, boolean>;
+  pressed: Map<number, 'ok' | 'wrong'>; waiting: { pitches: Set<number> } | null; targets: FingerTargets | null;
+  flats: boolean; need: { lo: number; hi: number } | null; ahead?: number;
+}
+export function draw(canvas: HTMLCanvasElement, opts: DrawOpts): { lookahead: number } {
   const { ctx, W: fullW, H } = fitCanvas(canvas);
   const c = colors();
   const { now, notes, range, widthFrac = 1, pps = 160, fallFrac = 1, kbFrac = 0.22, showLetters, naming, showFingers, loop, mine, pressed, waiting, targets, flats, need } = opts;
@@ -153,14 +167,14 @@ export function draw(canvas, opts) {
   if (sparkNotes !== notes || now < lastNow - 0.05 || now - lastNow > 0.5) { sparked = new WeakSet(); sparkNotes = notes; }
   const forward = now >= lastNow && now - lastNow < 0.5;
 
-  const active = new Map();
+  const active = new Map<number, Note>();
   const visible = notes.filter((n) => n.e >= now - 0.05 && n.s <= now + lookahead);
-  visible.sort((a, b) => isBlack(a.p) - isBlack(b.p));
+  visible.sort((a, b) => Number(isBlack(a.p)) - Number(isBlack(b.p)));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const n of visible) {
     const k = layout.keys.get(n.p);
-    const hand = n.h === 'L' ? 'L' : 'R';
+    const hand: HandKey = n.h === 'L' ? 'L' : 'R';
     if (!k) {
       // nota mimo zvoleny vyrez klaviatury -> znacka na okraji (at se na ni nezapomene)
       const yb = Math.min(hitY, hitY - (n.s - now) * pps), yt = hitY - (n.e - now) * pps;
@@ -189,8 +203,8 @@ export function draw(canvas, opts) {
 
     ctx.globalAlpha = outside ? 0.2 : dim ? 0.32 : 1;
     const g = ctx.createLinearGradient(0, yBottom - h, 0, yBottom);
-    g.addColorStop(0, c[hand + 'd']);
-    g.addColorStop(1, k.black ? c[hand + 'd'] : c[hand]);
+    g.addColorStop(0, c[`${hand}d`]);
+    g.addColorStop(1, k.black ? c[`${hand}d`] : c[hand]);
     if (isActive && !dim) { ctx.shadowColor = c[hand]; ctx.shadowBlur = 18; }
     ctx.fillStyle = g;
     roundRect(ctx, x, yBottom - h, w, h, Math.min(5, w / 3));
@@ -258,7 +272,7 @@ export function draw(canvas, opts) {
 
   // lista rozsahu, ktery hudba prave potrebuje (v plstene pasce); mimo klaviaturu cervene sipky
   if (need) {
-    const keyX = (p) => { const k = layout.keys.get(p); return k ? k.x + k.w / 2 : null; };
+    const keyX = (p: number) => { const k = layout.keys.get(p); return k ? k.x + k.w / 2 : null; };
     const outLo = need.lo < layout.lo, outHi = need.hi > layout.hi;
     const x0 = outLo ? 0 : keyX(need.lo), x1 = outHi ? W : keyX(need.hi);
     if (x0 !== null && x1 !== null) {
@@ -267,7 +281,7 @@ export function draw(canvas, opts) {
       ctx.fillStyle = c.wrong;
       const blink = 0.6 + 0.4 * Math.sin(t * 6);
       ctx.globalAlpha = blink;
-      for (const [on, ax, dir] of [[outLo, 2, -1], [outHi, W - 2, 1]]) {
+      for (const [on, ax, dir] of [[outLo, 2, -1], [outHi, W - 2, 1]] as [boolean, number, number][]) {
         if (!on) continue;
         ctx.beginPath();
         ctx.moveTo(ax + dir * 0, hitY - 14);
@@ -290,7 +304,7 @@ export function draw(canvas, opts) {
       const down = n || input;
       const depth = down ? 2 : 0;
       const h = (k.black ? kh * 0.62 : kh) - (k.black ? depth : 0);
-      const color = input === 'wrong' ? c.wrong : n ? c[(n.h === 'L' ? 'L' : 'R') + (k.black ? 'd' : '')] : input ? c.R : null;
+      const color = input === 'wrong' ? c.wrong : n ? c[`${n.h === 'L' ? 'L' : 'R'}${k.black ? 'd' : ''}` as keyof Colors] : input ? c.R : null;
       if (k.black) {
         const g = ctx.createLinearGradient(0, top, 0, top + h);
         g.addColorStop(0, color || '#2c2824');
@@ -361,14 +375,14 @@ export function draw(canvas, opts) {
 // Kam polozit prsty: cislo prstu primo na klavese, kterou ten prst zahraje. Kruh kolem cisla je
 // odpocet - zaplni se, az je cas klavesu stisknout (pak svitivy okraj). Tenka lista nad klavesami
 // = rozpeti ruky (od nejnizsiho po nejvyssi prst), stitek L / P.
-function drawFingerTargets(ctx, layout, targets, top, kh, c, ahead) {
+function drawFingerTargets(ctx: CanvasRenderingContext2D, layout: Layout, targets: FingerTargets, top: number, kh: number, c: Colors, ahead: number) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const hand of ['L', 'R']) {
+  for (const hand of ['L', 'R'] as const) {
     const list = targets[hand].filter((x) => layout.keys.has(x.p));
     if (!list.length) continue;
     const pos = list.map((x) => {
-      const k = layout.keys.get(x.p);
+      const k = layout.keys.get(x.p)!;
       const r = Math.max(8, Math.min(12, k.w * 0.46));
       return { ...x, cx: k.x + k.w / 2, cy: top + (k.black ? kh * 0.62 - r - 4 : kh - r - 22), r };
     });
@@ -409,7 +423,7 @@ function drawFingerTargets(ctx, layout, targets, top, kh, c, ahead) {
 }
 
 // Minimapa celeho piana (88 klaves): viditelny vyrez + rozsah skladby.
-export function drawKeyMap(canvas, { lo, hi, songLo, songHi }) {
+export function drawKeyMap(canvas: HTMLCanvasElement, { lo, hi, songLo, songHi }: { lo: number; hi: number; songLo: number; songHi: number }) {
   const { ctx, W, H } = fitCanvas(canvas);
   const c = colors();
   ctx.clearRect(0, 0, W, H);
@@ -443,11 +457,12 @@ export function drawKeyMap(canvas, { lo, hi, songLo, songHi }) {
 //  - detail po taktech: kazdy takt je bunka s cislem a nahledem not, usek s uchyty, pozice.
 export const HANDLE = 8;                  // sirka uchytu useku v px (i pro klikani)
 
-export function drawOverview(canvas, { notes, duration, now, loop, loopOn, t0, t1, lo, hi }) {
+interface TimeView { notes: Note[]; now: number; loop: Loop | null; loopOn: boolean; t0: number; t1: number; lo: number; hi: number }
+export function drawOverview(canvas: HTMLCanvasElement, { notes, duration, now, loop, loopOn, t0, t1, lo, hi }: TimeView & { duration: number }) {
   const { ctx, W, H } = fitCanvas(canvas);
   const c = colors();
   ctx.clearRect(0, 0, W, H);
-  const x = (t) => (t / (duration || 1)) * W;
+  const x = (t: number) => (t / (duration || 1)) * W;
   const range = Math.max(1, hi - lo);
   for (const n of notes) {
     ctx.fillStyle = n.h === 'L' ? c.L : c.R;
@@ -470,12 +485,12 @@ export function drawOverview(canvas, { notes, duration, now, loop, loopOn, t0, t
   ctx.fillRect(x(now) - 0.5, 0, 1, H);
 }
 
-export function drawBars(canvas, { notes, bars, meter, t0, t1, now, loop, loopOn, lo, hi }) {
+export function drawBars(canvas: HTMLCanvasElement, { notes, bars, meter, t0, t1, now, loop, loopOn, lo, hi }: TimeView & { bars: number[]; meter: number }) {
   const { ctx, W, H } = fitCanvas(canvas);
   const c = colors();
   ctx.clearRect(0, 0, W, H);
   const span = t1 - t0 || 1;
-  const x = (t) => ((t - t0) / span) * W;
+  const x = (t: number) => ((t - t0) / span) * W;
   const range = Math.max(1, hi - lo);
   const top = 16;
   let cur = 0;
@@ -529,7 +544,9 @@ export function drawBars(canvas, { notes, bars, meter, t0, t1, now, loop, loopOn
 }
 
 // Editor useku: vsechny takty jako dlazdice v radcich (cislo + nahled not), vyber, aktualni takt.
-export function drawBarGrid(canvas, { notes, bars, cols, cellH, sel, cur, lo, hi }) {
+export function drawBarGrid(canvas: HTMLCanvasElement, { notes, bars, cols, cellH, sel, cur, lo, hi }: {
+  notes: Note[]; bars: number[]; cols: number; cellH: number; sel: { from: number; to: number } | null; cur: number; lo: number; hi: number;
+}) {
   const n = bars.length - 1;
   const rows = Math.ceil(n / cols);
   canvas.style.height = `${rows * cellH}px`;

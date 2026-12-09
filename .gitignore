@@ -29,9 +29,9 @@ Thumbs.db
 !test*.wav
 
 # Knihovna prehravace: prevedene skladby jsou jen pro osobni nacvik
-web/songs/*.json
-!web/songs/index.json
-!web/songs/oda-na-radost.json
+web/public/songs/*.json
+!web/public/songs/index.json
+!web/public/songs/oda-na-radost.json
 
 # Docasne vystupy testu a ladeni
 test_*/
@@ -41,3 +41,4 @@ output_check.jpg
 profile_*.py
 check_keys.py
 node_modules/
+web/dist/

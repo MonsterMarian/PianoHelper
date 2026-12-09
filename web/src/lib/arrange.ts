@@ -3,10 +3,11 @@
 // Zebrik verzi: snazsi nez original jsou jen podmnoziny jeho not (melodie a bas zustavaji nejdel,
 // Nakamura et al. 2018), tezsi jsou original + pridane noty. Pet tlacitek je okno do zebriku:
 // lehky original je 3. uroven, tezky 4., velmi tezky 5. (nad nim uz se nic nevymysli).
-import { onsetGroups, clone, songEnd } from './music.js';
-import { estimateGrid, chordTrack, beatTimes } from './analysis.js';
-import { splitHands, rebalanceHands, MAX_SPAN } from './hands.js';
-import { fingerAll } from './fingering.js';
+import { onsetGroups, clone, songEnd } from './music';
+import { estimateGrid, chordTrack, beatTimes } from './analysis';
+import { splitHands, rebalanceHands, MAX_SPAN } from './hands';
+import { fingerAll } from './fingering';
+import type { Grid, Note, OnsetGroup } from './types';
 
 export const STEPS = {
   beginner: { name: 'Začátečník', hint: 'Jen hlavní tóny melodie, nejvýš jeden na dobu' },
@@ -16,8 +17,12 @@ export const STEPS = {
   original: { name: 'Originál', hint: 'Přesně podle videa' },
   advanced: { name: 'Pokročilé', hint: 'Originál + rozložené akordy vlevo + harmonie pod melodií' },
   master: { name: 'Mistr', hint: 'Jako pokročilé + oktávy v melodii' },
-};
-const LADDERS = [
+} as const;
+export type StepKey = keyof typeof STEPS;
+
+export interface Level { id: number; key: StepKey; name: string; hint: string }
+
+const LADDERS: StepKey[][] = [
   ['beginner', 'easy', 'original', 'advanced', 'master'],
   ['beginner', 'easy', 'core', 'original', 'advanced'],
   ['beginner', 'easy', 'core', 'thin', 'original'],
@@ -25,21 +30,21 @@ const LADDERS = [
 // Prahy obtiznosti originalu (p90 z D, viz difficulty): EASY tutorialy 3-9, plny cover (Levels) 18.
 const HARD = 10, VERY_HARD = 14;
 
-const levelList = (ladder) => ladder.map((key, i) => ({ id: i + 1, key, ...STEPS[key] }));
+const levelList = (ladder: StepKey[]): Level[] => ladder.map((key, i) => ({ id: i + 1, key, ...STEPS[key] }));
 export const LEVELS = levelList(LADDERS[0]);
 
 /**
  * Obtiznost hrani (Nakamura et al. 2018: D = D_L + D_R v 1s oknech): kazdy nastup stoji 1,
  * kazdy dalsi ton akordu 0,5, presun ruky o vic nez kvartu ~1 bod za 7 pultonu. Vraci 90. percentil.
  */
-export function difficulty(notes) {
+export function difficulty(notes: Note[]): number {
   const end = songEnd(notes);
-  const mid = (g) => g.notes.reduce((a, n) => a + n.p, 0) / g.notes.length;
+  const mid = (g: OnsetGroup) => g.notes.reduce((a, n) => a + n.p, 0) / g.notes.length;
   const cost = ['L', 'R'].flatMap((h) => {
     const gs = onsetGroups(notes.filter((n) => (h === 'L') === (n.h === 'L')));
     return gs.map((g, i) => ({ t: g.t, v: 1 + 0.5 * (g.notes.length - 1) + (i ? Math.max(0, Math.abs(mid(g) - mid(gs[i - 1])) - 5) / 7 : 0) }));
   });
-  const D = [];
+  const D: number[] = [];
   for (let t = 0; t < end; t += 0.5) {
     const v = cost.filter((x) => x.t >= t && x.t < t + 1).reduce((a, x) => a + x.v, 0);
     if (v > 0) D.push(v);
@@ -49,13 +54,13 @@ export function difficulty(notes) {
 }
 
 /** Pet urovni pro skladbu podle obtiznosti originalu. */
-export function levelsFor(notes) {
+export function levelsFor(notes: Note[]): Level[] {
   const d = difficulty(notes.every((n) => n.h) ? notes : splitHands(clone(notes)));
   return levelList(LADDERS[d >= VERY_HARD ? 2 : d >= HARD ? 1 : 0]);
 }
 
 // Poradi kroku od nejsnazsiho - kdyz skladba ulozeny krok nema, vezme se nejblizsi.
-export const STEP_ORDER = Object.keys(STEPS);
+export const STEP_ORDER = Object.keys(STEPS) as StepKey[];
 
 /**
  * Melodie = nejvyssi ton kazdeho nastupu prave ruky ("skyline", Uitdenbogerd & Zobel 1999).
@@ -64,11 +69,11 @@ export const STEP_ORDER = Object.keys(STEPS);
  * Usek aspon takt dlouhy, kde prava ruka mlci a leva ma aspon 3 nastupy (predehra, mezihra), dostane
  * melodii z horniho hlasu leve ruky - jinak by snadne verze v tu chvili mlcely. Zustane v leve ruce.
  */
-export function extractMelody(notes, grid) {
+export function extractMelody(notes: Note[], grid: Grid): Note[] {
   const lhSpans = lhOnlySpans(notes, grid);
   const voice = notes.filter((n) => n.h !== 'L' || lhSpans.some(([a, b]) => n.s >= a && n.s < b));
   const tops = onsetGroups(voice).map((g) => g.notes.reduce((a, b) => (b.p > a.p ? b : a)));
-  const kept = [];
+  const kept: Note[] = [];
   for (let i = 0; i < tops.length; i++) {
     const n = tops[i], next = tops[i + 1];
     const isOrnament = next && n.e - n.s < grid.beat / 4 && next.s - n.s < grid.beat / 4 && Math.abs(next.p - n.p) <= 2;
@@ -89,14 +94,14 @@ export function extractMelody(notes, grid) {
 // Useky, kde prava ruka mlci aspon takt (od konce posledniho tonu, ne podle taktovych car -
 // odhad prvni doby muze byt posunuty; predehra od zacatku skladby, dohra do konce) a leva ma
 // aspon 3 nastupy aspon 1/4 doby od sebe (arpeggiovany akord je jeden nastup).
-function lhOnlySpans(notes, grid) {
+function lhOnlySpans(notes: Note[], grid: Grid): [number, number][] {
   const rh = notes.filter((n) => n.h !== 'L').sort((a, b) => a.s - b.s);
   const lh = notes.filter((n) => n.h === 'L');
-  const spans = [];
+  const spans: [number, number][] = [];
   let busy = Math.min(...notes.map((n) => n.s));
   for (const n of [...rh, { s: songEnd(notes), e: Infinity }]) {
     if (n.s - busy >= 0.9 * grid.beat * grid.meter) {
-      const span = [busy - 0.05, n.s - 0.03];
+      const span: [number, number] = [busy - 0.05, n.s - 0.03];
       let count = 0, last = -Infinity;
       for (const g of onsetGroups(lh.filter((m) => m.s >= span[0] && m.s < span[1]))) {
         if (g.t - last >= grid.beat / 4) { count++; last = g.t; }
@@ -108,35 +113,38 @@ function lhOnlySpans(notes, grid) {
   return spans;
 }
 
+interface Cand { n: Note; onBeat: boolean; score: number }
+interface Kept extends Cand { cands: Cand[] }
+
 /**
  * Zjednodusena melodie (uroven 1): v kazde dobe jen jeden ton - ten, ktery zacina na dobe a je
  * nejdelsi (hlavni ton); rychle behy, prirazy a synkopy mezi dobami zmizi. Ton drzi do dalsiho.
  */
-export function simplifyMelody(melody, grid, end) {
+export function simplifyMelody(melody: Note[], grid: Grid, end: number): Note[] {
   const beats = beatTimes(grid, end);
   const T = grid.beat;
   // u rychlych skladeb jeden ton na pul taktu / takt: mezi tony aspon 0.6 s
   let step = 1;
   while (step < grid.meter && step * T < 0.6) step = grid.meter % 2 === 0 && step * 2 <= grid.meter ? step * 2 : grid.meter;
   const minGap = Math.max(0.55, 0.75 * step * T);
-  const kept = [];
+  const kept: Kept[] = [];
   for (let i = 0; i + step < beats.length; i += step) {
     const a = beats[i] - 0.15 * T, b = beats[i + step] - 0.15 * T;
-    const cands = melody.filter((n) => n.s >= a && n.s < b).map((n) => {
+    const cands: Cand[] = melody.filter((n) => n.s >= a && n.s < b).map((n) => {
       const onBeat = Math.abs(n.s - beats[i]) < 0.15 * T;
       return { n, onBeat, score: (onBeat ? 1 : 0) + Math.min(n.e, beats[i + step]) - n.s };
     });
-    const top = (cs) => cs.reduce((x, c) => (!x || c.score > x.score ? c : x), null);
+    const top = <C extends Cand>(cs: C[]) => cs.reduce<C | null>((x, c) => (!x || c.score > x.score ? c : x), null);
     // dlouhy ton na konci predchoziho okna + ton na zacatku tohoto = dva tony tesne po sobe
-    const fits = (c, before) => !before || c.n.s - before.n.s >= minGap;
-    const prev = kept[kept.length - 1], free = top(cands);
+    const fits = (c: Cand, before: Cand | undefined) => !before || c.n.s - before.n.s >= minGap;
+    const prev = kept[kept.length - 1] as Kept | undefined, free = top(cands);
     let best = top(cands.filter((c) => fits(c, prev)));
     if (free?.onBeat && prev && !prev.onBeat && !fits(free, prev)) {
       // ton na dobe vytlaci predchozi ton mimo dobu (predtakt), ne naopak; predchozi okno si
       // vezme jiny svuj ton, pokud nejaky neni tesne u sousedu
       kept.pop();
       const alt = top(prev.cands.filter((c) => fits(c, kept[kept.length - 1]) && fits(free, c)));
-      if (alt) kept.push(alt);
+      if (alt) kept.push({ ...alt, cands: prev.cands });
       best = free;
     }
     if (best) kept.push({ ...best, cands });
@@ -149,8 +157,8 @@ export function simplifyMelody(melody, grid, end) {
 }
 
 // Ton akordu v rozsahu [lo, hi] co nejbliz cili.
-function placeInRange(pc, lo, hi, target) {
-  let best = null;
+function placeInRange(pc: number, lo: number, hi: number, target: number): number | null {
+  let best: number | null = null;
   for (let p = lo; p <= hi; p++) if (p % 12 === pc && (best === null || Math.abs(p - target) < Math.abs(best - target))) best = p;
   return best;
 }
@@ -159,7 +167,7 @@ function placeInRange(pc, lo, hi, target) {
  * Stredni: cela melodie + leva ruka z originalu, ale jen nastupy aspon pul doby od sebe
  * (rychle vyplne pryc) a nejvys 2 tony naraz (nejnizsi + nejvyssi = bas a tvar akordu).
  */
-function core(notes, grid) {
+function core(notes: Note[], grid: Grid): Note[] {
   const melody = extractMelody(notes, grid);
   const lhMel = melody.filter((m) => m.h === 'L');
   const gs = onsetGroups(notes.filter((n) => n.h === 'L'))
@@ -172,7 +180,7 @@ function core(notes, grid) {
 }
 
 // Metricka vaha casu: 1. doba taktu 3, doba 2, osmina 1, jinak 0.
-function weight(t, beats, grid) {
+function weight(t: number, beats: number[], grid: Grid): number {
   const tol = 0.12 * grid.beat;
   let i = 0;
   while (i + 1 < beats.length && beats[i + 1] <= t + tol) i++;
@@ -182,8 +190,8 @@ function weight(t, beats, grid) {
 
 // Nastupy aspon gap od sebe. Z blizkych nastupu zustane ten na silnejsi dobe - predtakt
 // (sestnactina pred dobou) nesmi vytlacit akord na dobe.
-function sparse(groups, gap, beats, grid) {
-  const kept = [];
+function sparse(groups: OnsetGroup[], gap: number, beats: number[], grid: Grid): (OnsetGroup & { w: number })[] {
+  const kept: (OnsetGroup & { w: number })[] = [];
   for (const g of groups) {
     const w = weight(g.t, beats, grid);
     while (kept.length && g.t - kept[kept.length - 1].t < gap && w > kept[kept.length - 1].w) kept.pop();
@@ -198,10 +206,10 @@ function sparse(groups, gap, beats, grid) {
  * sestnactin (nastupy v ruce aspon 1/3 doby od sebe - osminy a trioly zustanou) a akordy nejvys
  * 3 tony v ruce - zustane melodie (nahore v prave), bas (dole v leve) a tony nejblize k nim.
  */
-function thin(notes, grid) {
+function thin(notes: Note[], grid: Grid): Note[] {
   const q = grid.beat / 4;
   const beats = beatTimes(grid, songEnd(notes));
-  const out = [];
+  const out: Note[] = [];
   for (const h of ['L', 'R']) {
     const gs = onsetGroups(notes.filter((n) => (h === 'L') === (n.h === 'L')));
     const plain = gs.filter((g, i) => {
@@ -218,15 +226,15 @@ function thin(notes, grid) {
 
 // Basovy ton pro okno: nejnizsi puvodni nota leve ruky pod stropem, ktera v okne zacina (kousek
 // pred dobou se pocita). Zadny vymysleny ton - kde original bas nema, nema ho ani snadna verze.
-function bassFor(notes, a, b, ceiling, tol) {
+function bassFor(notes: Note[], a: number, b: number, ceiling: number, tol: number): Note | null {
   return notes.filter((n) => n.h === 'L' && n.s >= a - tol && n.s < b - tol && n.p <= ceiling)
     .sort((x, y) => x.p - y.p)[0] ?? null;
 }
 
-function leftHandSimple(notes, melody, grid, end) {
+function leftHandSimple(notes: Note[], melody: Note[], grid: Grid, end: number): Note[] {
   const chords = chordTrack(notes, grid, end);
   const beats = beatTimes(grid, end);
-  const out = [];
+  const out: Note[] = [];
   // ton, ktery uz hraje leva ruka jako melodii (napr. predtakt tesne pred dobou), neni zaroven bas
   const lhMel = new Set(melody.filter((m) => m.h === 'L').map((m) => `${m.p}@${m.s}`));
   const pool = notes.filter((n) => !lhMel.has(`${n.p}@${n.s}`));
@@ -262,8 +270,8 @@ function leftHandSimple(notes, melody, grid, end) {
 }
 
 // Osminy (puldoby) v useku [a, b): doby + stredy mezi nimi; zacina vzdy v a.
-function eighthsIn(beats, a, b) {
-  const pts = [];
+function eighthsIn(beats: number[], a: number, b: number): number[] {
+  const pts: number[] = [];
   for (let i = 0; i + 1 < beats.length; i++) pts.push(beats[i], (beats[i] + beats[i + 1]) / 2);
   const step = (beats[1] - beats[0]) / 2;
   const out = pts.filter((t) => t > a + 0.25 * step && t < b - 0.5 * step);
@@ -272,14 +280,14 @@ function eighthsIn(beats, a, b) {
 
 // Pokrocile / Mistr: drzene basy v leve ruce -> rozlozene akordy; pak v prave ruce pod dlouhe
 // tony melodie ton akordu (tercie/sexta), u Mistra navic oktava - jen nad levou rukou, at se ruce nesrazi.
-function advanced(notes, grid, end, { octaves }) {
+function advanced(notes: Note[], grid: Grid, end: number, { octaves }: { octaves: boolean }): Note[] {
   const chords = chordTrack(notes, grid, end);
   const beats = beatTimes(grid, end);
-  const chordAt = (t) => chords.find((c) => c.s <= t + 0.05 && c.e > t + 0.05);
+  const chordAt = (t: number) => chords.find((c) => c.s <= t + 0.05 && c.e > t + 0.05);
 
   // 1) leva ruka: drzena nota (>= 2 doby) zustane cela (original, malicek ji drzi)
   //    a v osminach se prida kvinta, oktava, kvinta (prsty 2-1-2)
-  const result = [];
+  const result: Note[] = [];
   for (const n of notes) {
     if (n.h !== 'L' || n.e - n.s < grid.beat * 2) { result.push({ ...n }); continue; }
     const others = notes.filter((o) => o !== n && o.h === 'L' && o.s < n.e && o.e > n.s);
@@ -295,7 +303,7 @@ function advanced(notes, grid, end, { octaves }) {
     // rozklad, ktery se pod melodii cely nevejde, by mel diry -> radsi jen drzeny bas
     if (pattern.includes(null)) { result.push({ ...n }); continue; }
     const times = eighthsIn(beats, n.s, n.e);
-    const FINGERS = high > fifth ? [5, 2, 1, 2] : [5, 1, 2, 1];   // ucebnicovy rozklad leve ruky (palec nahore)
+    const FINGERS = high > fifth! ? [5, 2, 1, 2] : [5, 1, 2, 1];   // ucebnicovy rozklad leve ruky (palec nahore)
     result.push({ ...n, fixF: 5 });
     times.forEach((t, k) => {
       const p = pattern[k % 4];
@@ -314,7 +322,7 @@ function advanced(notes, grid, end, { octaves }) {
     if (n.h === 'L' || !melodySet.has(`${n.p}@${n.s.toFixed(3)}`) || n.e - n.s < grid.beat * 0.9) continue;
     const others = result.filter((o) => o.p !== n.p && o.h !== 'L' && o.s < n.e && o.e > n.s).map((o) => o.p);
     const lhTop = Math.max(-1, ...result.filter((o) => o.h === 'L' && o.s < n.e && o.e > n.s).map((o) => o.p));
-    const fits = (p) => p > lhTop + 2 && !others.includes(p) && !others.some((o) => o < p && o > n.p - 13) &&
+    const fits = (p: number) => p > lhTop + 2 && !others.includes(p) && !others.some((o) => o < p && o > n.p - 13) &&
       Math.max(n.p, ...others) - Math.min(p, ...others) <= MAX_SPAN;
     const ch = chordAt(n.s);
     if (ch) {
@@ -331,19 +339,19 @@ function advanced(notes, grid, end, { octaves }) {
  * level = klic kroku ('easy', 'original'...), nebo cislo 1-5 podle levelsFor - to se pak
  * obtiznost pocita znovu, proto kdo ma urovne skladby, preda klic. Vstupni noty se nemeni.
  */
-export function arrange(notes, level, grid = null) {
+export function arrange(notes: Note[], level: StepKey | number, grid: Grid | null = null): Note[] {
   const base = splitHands(clone(notes));
   const end = songEnd(base);
-  grid = grid || estimateGrid(base);
+  const g = grid || estimateGrid(base);
   const step = typeof level === 'string' ? level : levelsFor(base)[level - 1].key;
-  let out;
-  if (step === 'beginner') out = simplifyMelody(extractMelody(base, grid), grid, end);
+  let out: Note[];
+  if (step === 'beginner') out = simplifyMelody(extractMelody(base, g), g, end);
   else if (step === 'easy') {
-    const melody = extractMelody(base, grid);
-    out = [...melody, ...leftHandSimple(base, melody, grid, end)];
-  } else if (step === 'core') out = core(base, grid);
-  else if (step === 'thin') out = thin(base, grid);
-  else if (step === 'advanced' || step === 'master') out = advanced(base, grid, end, { octaves: step === 'master' });
+    const melody = extractMelody(base, g);
+    out = [...melody, ...leftHandSimple(base, melody, g, end)];
+  } else if (step === 'core') out = core(base, g);
+  else if (step === 'thin') out = thin(base, g);
+  else if (step === 'advanced' || step === 'master') out = advanced(base, g, end, { octaves: step === 'master' });
   else out = base;
   out.sort((a, b) => a.s - b.s || a.p - b.p);
   rebalanceHands(out);

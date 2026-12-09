@@ -7,6 +7,7 @@ na notách, 5 obtížností, opakování úseku a rady k prstokladu.
 
 ```bash
 pip install -r requirements.txt
+npm install && npm run build     # přehrávač (TypeScript + React) → web/dist
 python server.py                 # → http://localhost:8000
 ```
 
@@ -37,7 +38,7 @@ python main.py --local video.mp4 --start-note E2      # nejlevější bílá kl�
 | **Kolik piana je vidět** | Pohled → „Klaviatura“: 88 / 76 / 61 (výchozí, jako ve videích) / 49 kláves / podle skladby; v minimapě táhni výřez, za okraj měníš velikost. Noty mimo výřez ukazuje šipka na okraji |
 | **Kam dát prsty** | „Ruce“ (R, i v nastavení): číslo prstu přímo na klávese, kterou zahraje; kruh kolem čísla se plní jako odpočet. Předstih (0,5–5 s) v nastavení |
 | **Jen jedna ruka** | „Zobrazit: Obě / P / L“ — skryje noty, prsty i osu druhé ruky (zvuk se nemění) |
-| **Zvuk piana** | Nastavení: 6 zvuků (koncertní křídlo Salamander = výchozí, Musyng Kite, FatBoy, jasné piano, Rhodes, honky-tonk), uložené v `web/samples` — funguje i offline |
+| **Zvuk piana** | Nastavení: 6 zvuků (koncertní křídlo Salamander = výchozí, Musyng Kite, FatBoy, jasné piano, Rhodes, honky-tonk), uložené v `web/public/samples` — funguje i offline |
 | Barvy not, názvy | Nastavení: barva pravé a levé ruky, názvy not zap/vyp, české/mezinárodní/Do-Re-Mi; ♯ / ♭ podle tóniny |
 | Přepínání skladeb | ‹ Knihovna › v hlavičce (K); knihovna má náhledy z YouTube, název + série (anime/film) a hledání |
 | **Rozsah skladby** | pod notami pruh, které klávesy skladba potřebuje; když je část mimo zobrazenou klaviaturu, objeví se „⚠ N not mimo klaviaturu“ a tlačítko „Zobrazit celé“ |
@@ -45,7 +46,7 @@ python main.py --local video.mp4 --start-note E2      # nejlevější bílá kl�
 | **Notový zápis** s prstokladem | Nastavení → „Stáhnout notový zápis (MusicXML)“ → MuseScore |
 | Tempo 25–150 %, hlasitost | posuvníky; ←/→ = takt zpět/vpřed |
 
-Přehrávač je statický web (HTML + JS moduly bez buildu). Zvuky pian jsou v `web/samples` (licence tamtéž), takže zvuk funguje i offline. Bez `server.py` funguje také (např. GitHub Pages), jen bez převodu z YouTube.
+Přehrávač je v TypeScriptu + Reactu (Vite). `npm run build` ho sestaví do `web/dist` — to je statický web, který funguje i bez `server.py` (např. GitHub Pages), jen bez převodu z YouTube. Při vývoji `npm run dev` (http://localhost:5173, hot reload; API pro převod se přes proxy posílá na `server.py` na portu 8000). Zvuky pian jsou v `web/public/samples` (licence tamtéž), takže zvuk funguje i offline.
 
 ## Jak to funguje
 
@@ -54,10 +55,10 @@ Přehrávač je statický web (HTML + JS moduly bez buildu). Zvuky pian jsou v `
    klávesy zakrývají ruce, se noty čtou ze záblesků nad klávesnicí (styl videa se pozná sám).
    Oktáva se ověří podle zvuku (`audio_octave.py`). Podrobně:
    [teorie/05-detekce-videa.md](teorie/05-detekce-videa.md).
-2. **Hudební analýza** (`web/js/analysis.js`): sledování dob (i proměnné tempo), takt, akordy
+2. **Hudební analýza** (`web/src/lib/analysis.ts`): sledování dob (i proměnné tempo), takt, akordy
    (Viterbi), tónina.
-3. **Obtížnosti** (`web/js/arrange.js`): melodie, bas, kvinty, originál, oktávy a rozklady.
-4. **Prstoklad** (`web/js/fingering.js`): dynamické programování nad ergonomickými pravidly
+3. **Obtížnosti** (`web/src/lib/arrange.ts`): melodie, bas, kvinty, originál, oktávy a rozklady.
+4. **Prstoklad** (`web/src/lib/fingering.ts`): dynamické programování nad ergonomickými pravidly
    (Parncutt 1997, Jacobs 2001).
 
 Teorie, rozhodnutí a plán dalších kroků: **[teorie/](teorie/README.md)**.
@@ -66,7 +67,7 @@ Teorie, rozhodnutí a plán dalších kroků: **[teorie/](teorie/README.md)**.
 
 Do `--output` (default `output/`): `*.mid` (pravá a levá ruka jako dvě stopy), `*_notes.txt`,
 `*_sheet.png` (jednoduchý notový zápis), `preview.jpg` (snímek s vyznačenými klávesami).
-Do knihovny přehrávače (`--library`, default `web/songs/`): `*.json`.
+Do knihovny přehrávače (`--library`, default `web/public/songs/`): `*.json`.
 
 | parametr | popis | default |
 |---|---|---|
@@ -74,7 +75,7 @@ Do knihovny přehrávače (`--library`, default `web/songs/`): `*.json`.
 | `--start-note` | nejlevější bílá klávesa ve videu (např. `E2`); jinak odhad + zvuk | auto |
 | `--frame-skip` | analyzovat každý N-tý snímek (1 = nutné pro opakované tóny) | 1 |
 | `--min-duration` | kratší noty se zahodí (s) | 0.05 |
-| `--library` | kam uložit skladbu pro přehrávač | `web/songs` |
+| `--library` | kam uložit skladbu pro přehrávač | `web/public/songs` |
 | `--audio` | audio→MIDI (basic-pitch/librosa) místo videa – pro videa bez klávesnice | – |
 | `--isolate-piano`, `--remove-vocals`, `--separate-stems`, … | jen s `--audio` | – |
 | `--skip-midi`, `--skip-sheet`, `--preview-only`, `--title`, `--tempo` | | |
@@ -85,7 +86,8 @@ Starší Streamlit GUI (`streamlit run app.py`) je pořád k dispozici.
 
 ```bash
 python -m pytest -q tests/            # detekce: syntetické video se známými notami, záblesky, styl videa
-node --test tests/theory.test.mjs     # analýza, prstoklad, ruce, obtížnosti, notový zápis
+npm test                              # analýza, prstoklad, ruce, obtížnosti, úseky, notový zápis (Vitest)
+npm run typecheck                     # TypeScript
 ```
 
 ### Kontrola detekce proti zvuku
@@ -98,7 +100,7 @@ prostředí (Python 3.10, ~520 MB, `output/` je mimo git):
 py -3.10 -m venv output/venv-bp && output/venv-bp/Scripts/pip install basic-pitch
 python tools/eval_detekce.py wav output/<id>/audio.m4a output/<id>/audio.wav
 output/venv-bp/Scripts/python tools/eval_detekce.py ref output/<id>/audio.wav output/<id>/ref.json
-python tools/eval_detekce.py cmp web/songs/<skladba>.json output/<id>/ref.json
+python tools/eval_detekce.py cmp web/public/songs/<skladba>.json output/<id>/ref.json
 ```
 
 Čísla pro 21 skladeb (17 Synthesia, 4 natočená piana) jsou v [teorie/05-detekce-videa.md](teorie/05-detekce-videa.md). Slouží hlavně
@@ -108,14 +110,15 @@ k porovnání dvou verzí detektoru na stejném videu (basic-pitch sám není p�
 
 ```
 main.py               CLI pipeline: stažení → detekce → oktáva → MIDI/TXT/PNG → knihovna
-server.py             web + API pro převod z YouTube (jen localhost)
+server.py             web/dist + skladby + API pro převod z YouTube (jen localhost)
 note_detector.py      detekce klávesnice a not z videa
 audio_octave.py       kalibrace oktávy podle zvuku (PyAV)
 video_downloader.py   yt-dlp (video H.264 ≤480p + zvuková stopa)
 midi_generator.py     MIDI, text, JSON pro přehrávač
 sheet_renderer.py     PNG notový zápis
 audio_to_midi.py, instrument_separator.py, app.py    audio cesta a Streamlit GUI
-web/                  přehrávač (index.html, style.css, js/, songs/)
+web/                  přehrávač: index.html, src/ (React: App.tsx, components/), src/lib/ (logika v TS),
+                      public/ (songs/, samples/), dist/ (sestavený, mimo git)
 teorie/               hudební teorie, algoritmy, plán
 tests/                testy
 tools/                eval_detekce.py – kontrola detekce proti zvuku (basic-pitch)
@@ -133,4 +136,4 @@ tools/                eval_detekce.py – kontrola detekce proti zvuku (basic-pi
 
 ## Licence
 
-MIT. Vzorky pian: viz `web/samples/README.md` (CC BY 3.0 / CC BY-SA 3.0).
+MIT. Vzorky pian: viz `web/public/samples/README.md` (CC BY 3.0 / CC BY-SA 3.0).

@@ -1,6 +1,6 @@
 # 04 – Aranžování: úrovně obtížnosti 1–5
 
-Kód: `web/js/arrange.js`. Vstup = noty skladby (s rukama), výstup = noty pro danou úroveň
+Kód: `web/src/lib/arrange.ts`. Vstup = noty skladby (s rukama), výstup = noty pro danou úroveň
 s rukou a prstem.
 
 Hlavní myšlenka: **každá verze zní jako originál.** Snazší verze jsou jen *podmnožina* not
@@ -116,7 +116,7 @@ noty, žádné pomlky.
 
 ## Ověření
 
-`tests/theory.test.mjs`:
+`tests/theory.test.ts`:
 
 - **slib úrovní** na Ódě, umělé skladbě, středně těžké (osminy, v levé kvinty a výplně)
   a husté skladbě (šestnáctiny v obou rukou): pod

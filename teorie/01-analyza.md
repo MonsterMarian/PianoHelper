@@ -1,7 +1,7 @@
 # 01 – Analýza: doby, takt, akordy, tónina
 
 Než jde skladbu zjednodušit, je potřeba vědět, **kde jsou doby a takty** (kam dát basový tón)
-a **jaký akord zrovna zní** (jaký tón dát do levé ruky). Kód: `web/js/analysis.js`.
+a **jaký akord zrovna zní** (jaký tón dát do levé ruky). Kód: `web/src/lib/analysis.ts`.
 
 ## Pojmy
 
@@ -105,7 +105,7 @@ Profil tónů celé skladby se koreluje s profily Krumhansl–Kessler pro všech
 
 ## Testy
 
-`tests/theory.test.mjs`: 3/4 valčík 90 BPM (doba, takt, první doba), 4/4 se 120 BPM
+`tests/theory.test.ts`: 3/4 valčík 90 BPM (doba, takt, první doba), 4/4 se 120 BPM
 a náhodným chvěním ±15 ms (jako snímky videa), **zrychlení 84 → 132 BPM s rubatem ±4 %**
 (≥ 95 % dob do 30 ms, všechny první doby taktů), akordy Ódy na radost po taktech,
 rozpoznání C, Am, G7, Em a tóniny C dur.

@@ -1,9 +1,12 @@
 // Hudebni analyza: mrizka dob (tempo), metrum, akordy, tonina.
 // Teorie a zdroje: teorie/01-analyza.md
-import { onsetGroups } from './music.js';
+import { onsetGroups } from './music';
+import type { Chord, Grid, MusicKey, Note } from './types';
+
+interface Ev { t: number; w: number }
 
 // Soudrznost nastupu s periodou T: 1 = vsechny nastupy lezi na mrizce.
-function coherence(events, T) {
+function coherence(events: Ev[], T: number) {
   let re = 0, im = 0, sum = 0;
   for (const { t, w } of events) {
     const a = (2 * Math.PI * t) / T;
@@ -19,7 +22,7 @@ function coherence(events, T) {
  * k nejblizsi dobe mrizky a prolozi se primka t = faze + n * T. Okno se postupne
  * rozsiruje, aby se pri drobne chybe periody neprirazovaly nastupy ke spatne dobe.
  */
-export function refineGrid(onsets, T, phase) {
+export function refineGrid(onsets: number[], T: number, phase: number): { T: number; phase: number } {
   const t0 = onsets[0];
   for (const span of [20, 40, 80, 160, 320, 640, Infinity]) {
     for (let iter = 0; iter < 2; iter++) {
@@ -39,7 +42,7 @@ export function refineGrid(onsets, T, phase) {
   return { T, phase: ((phase % T) + T) % T };
 }
 
-const tempoPrior =(beat) => Math.exp(-0.5 * (Math.log2(beat / 0.6) / 0.7) ** 2);
+const tempoPrior = (beat: number) => Math.exp(-0.5 * (Math.log2(beat / 0.6) / 0.7) ** 2);
 
 /**
  * Odhad mrizky dob.
@@ -49,17 +52,17 @@ const tempoPrior =(beat) => Math.exp(-0.5 * (Math.log2(beat / 0.6) / 0.7) ** 2);
  * 4) takt = 3 nebo 4 doby; prvni doba = kde je nejvic prizvuku a zmen harmonie.
  * Vraci { beats: [casy dob, beats[0] = prvni doba taktu], meter, beat (median), downbeat, confidence }.
  */
-export function estimateGrid(notes) {
+export function estimateGrid(notes: Note[]): Grid {
   const groups = onsetGroups(notes);
   const end = notes.reduce((m, n) => Math.max(m, n.e), 0);
   if (groups.length < 8) {
-    const t0 = groups[0]?.t ?? 0, beats = [];
+    const t0 = groups[0]?.t ?? 0, beats: number[] = [];
     for (let t = t0; t < end + 0.5; t += 0.5) beats.push(t);
     return { beats, meter: 4, beat: 0.5, downbeat: t0, confidence: 0 };
   }
 
-  const plain = groups.map((g) => ({ t: g.t, w: 1 }));
-  const accents = groups.map((g) => {
+  const plain: Ev[] = groups.map((g) => ({ t: g.t, w: 1 }));
+  const accents: Ev[] = groups.map((g) => {
     const longest = Math.max(...g.notes.map((n) => n.e - n.s));
     const low = Math.min(...g.notes.map((n) => n.p));
     // cim hlubsi bas, tim silnejsi prizvuk (bas G2 na 1. dobe > akord G3-H3 na 2. dobe)
@@ -69,37 +72,37 @@ export function estimateGrid(notes) {
   // 1) tatum - hledani na zacatku skladby (kratke okno = siroky vrchol, krok 2 ms staci)
   const head = plain.filter((e) => e.t - plain[0].t <= 30);
   const win = head.length >= 16 ? head : plain.slice(0, 16);
-  let tatum = null;
-  const cands = [];
+  let peak: { T: number; c: number; phase: number } | null = null;
+  const cands: { T: number; c: number; phase: number }[] = [];
   for (let T = 0.12; T <= 1.2; T += 0.002) cands.push({ T, ...coherence(win, T) });
   const maxC = Math.max(...cands.map((c) => c.c));
   for (let i = cands.length - 1; i >= 0; i--) {
     const c = cands[i];
     const isPeak = (i === 0 || c.c >= cands[i - 1].c) && (i === cands.length - 1 || c.c >= cands[i + 1].c);
-    if (isPeak && c.c >= 0.85 * maxC) { tatum = c; break; }
+    if (isPeak && c.c >= 0.85 * maxC) { peak = c; break; }
   }
   // zpresnit jen na zacatku - je to start pro sledovani, tempo se muze dal menit
-  tatum = refineGrid(win.map((e) => e.t), tatum.T, tatum.phase);
+  const tatum = refineGrid(win.map((e) => e.t), peak!.T, peak!.phase);
 
   // 2) doba = k * tatum; faze doby = posun po tatumech, na ktery padne nejvic prizvuku
-  let best = null;
+  let best: { beat: number; score?: number } | null = null;
   const headAcc = accents.slice(0, win.length);
   for (const k of [1, 2, 3, 4, 6, 8]) {
     const beat = tatum.T * k;
     if (beat < 0.3 || beat > 1.5) continue;
     const score = coherence(headAcc, beat).c * tempoPrior(beat);
-    if (!best || score > best.score) best = { beat, score };
+    if (!best || score > best.score!) best = { beat, score };
   }
   if (!best) best = { beat: tatum.T };
-  const phase = bestOffset(headAcc, best.beat, tatum.T, tatum.phase).ph;
+  const phase = bestOffset(headAcc, best.beat, tatum.T, tatum.phase)!.ph;
 
   // 3) sledovani dob
   const beats = trackBeats(accents, best.beat, phase, groups[0].t, end);
 
   // 4) takt: prizvuky a zmeny harmonie (jen zmena zakladniho tonu) sectene po dobach
   const T = median(beats.slice(1).map((b, i) => b - beats[i]));
-  const acc = new Array(beats.length).fill(0);
-  const near = (t) => {
+  const acc = new Array<number>(beats.length).fill(0);
+  const near = (t: number) => {
     const i = nearestIndex(beats, t);
     return Math.abs(beats[i] - t) < 0.2 * T ? i : -1;
   };
@@ -133,7 +136,7 @@ export function estimateGrid(notes) {
  * +-20 % periody lezi prizvuky, doba se k nim posune (80 %) a perioda se upravi (25 %).
  * Osminy a trioly lezi mimo okno, takze dobu nestrhnou.
  */
-export function trackBeats(events, T0, phase, tStart, end) {
+export function trackBeats(events: Ev[], T0: number, phase: number, tStart: number, end: number): number[] {
   const b0 = phase + Math.floor((tStart + 0.2 * T0 - phase) / T0) * T0;   // posledni doba <= prvni nota
   const fwd = followBeats(events, T0, b0, end + T0);
   // Start je odhadnuty z prvnich ~30 s; kdyz se tempo uz tam meni, prvni doby jsou nepresne.
@@ -147,7 +150,7 @@ export function trackBeats(events, T0, phase, tStart, end) {
   return all;
 }
 
-function followBeats(events, T0, b, until) {
+function followBeats(events: Ev[], T0: number, b: number, until: number): number[] {
   let T = T0;
   const beats = [b];
   let k = 0;
@@ -171,17 +174,17 @@ function followBeats(events, T0, b, until) {
   return beats;
 }
 
-const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)] ?? 0.5; };
+const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)] ?? 0.5; };
 
-function nearestIndex(sorted, t) {
+function nearestIndex(sorted: number[], t: number): number {
   let lo = 0, hi = sorted.length - 1;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (sorted[m] <= t) lo = m; else hi = m; }
   return Math.abs(sorted[hi] - t) < Math.abs(sorted[lo] - t) ? hi : lo;
 }
 
 // Ze vsech posunu base + j*unit (v ramci periody) vybere ten, na ktery padne nejvic vahy udalosti.
-function bestOffset(events, period, unit, base) {
-  let best = null;
+function bestOffset(events: Ev[], period: number, unit: number, base: number) {
+  let best: { ph: number; s: number } | null = null;
   for (let j = 0; j < Math.round(period / unit); j++) {
     const ph = base + j * unit;
     let s = 0;
@@ -195,14 +198,15 @@ function bestOffset(events, period, unit, base) {
 }
 
 // Casy dob do konce skladby (posledni doba se prodlouzi poslednim intervalem).
-export function beatTimes(grid, end) {
+export function beatTimes(grid: Pick<Grid, 'beats'>, end: number): number[] {
   const out = [...grid.beats];
   const T = out.length > 1 ? out[out.length - 1] - out[out.length - 2] : 0.5;
   while (out[out.length - 1] < end + T) out.push(out[out.length - 1] + T);
   return out;
 }
 
-const CHORDS = [
+interface ChordType { q: string; iv: number[]; prior: number }
+const CHORDS: ChordType[] = [
   { q: '', iv: [0, 4, 7], prior: 0.1 },
   { q: 'm', iv: [0, 3, 7], prior: 0.1 },
   { q: '7', iv: [0, 4, 7, 10], prior: 0 },
@@ -217,9 +221,9 @@ export const ROOTS = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', '
 
 // Profil tonu (vazeny delkou) v okne [a, b). Prava ruka (melodie) ma mensi vahu,
 // protoze obsahuje pruchodne tony; doprovod a bas nesou harmonii.
-function profile(notes, a, b) {
-  const prof = new Array(12).fill(0);
-  let bass = null;
+function profile(notes: Note[], a: number, b: number) {
+  const prof = new Array<number>(12).fill(0);
+  let bass: Note | null = null;
   for (const n of notes) {
     const ov = Math.min(b, n.e) - Math.max(a, n.s);
     if (ov <= 0) continue;
@@ -229,13 +233,13 @@ function profile(notes, a, b) {
   return { prof, bass: bass ? bass.p % 12 : null };
 }
 
-const CANDIDATES = [];
+const CANDIDATES: { root: number; ch: ChordType; set: Set<number> }[] = [];
 for (let root = 0; root < 12; root++) {
   for (const ch of CHORDS) CANDIDATES.push({ root, ch, set: new Set(ch.iv.map((i) => (root + i) % 12)) });
 }
 
 // Skore vsech 96 akordu (12 zakladu x 8 typu) pro profil tonu.
-function chordScores(prof, bass) {
+function chordScores(prof: number[], bass: number | null): number[] {
   const total = prof.reduce((a, b) => a + b, 0) || 1;
   return CANDIDATES.map(({ root, ch, set }) => {
     let s = 0;
@@ -249,13 +253,13 @@ function chordScores(prof, bass) {
   });
 }
 
-const chordOf = (k) => {
+const chordOf = (k: number) => {
   const { root, ch, set } = CANDIDATES[k];
   return { root, quality: ch.q, tones: [...set], name: ROOTS[root] + ch.q };
 };
 
 // Nejlepsi akord pro profil; null = neni dost informaci.
-export function matchChord(prof, bass = null) {
+export function matchChord(prof: number[], bass: number | null = null) {
   if (prof.reduce((a, b) => a + b, 0) <= 0) return null;
   const sc = chordScores(prof, bass);
   const k = sc.indexOf(Math.max(...sc));
@@ -269,16 +273,16 @@ export function matchChord(prof, bass = null) {
  * Pruchodny ton melodie (F nad akordem C) tak akord nezmeni, skutecna zmena ano.
  * Ticho (pauza, konec) retez prerusi. Vraci [{ s, e, si, root, quality, name, tones }].
  */
-export function chordTrack(notes, grid, end) {
+export function chordTrack(notes: Note[], grid: Pick<Grid, 'beats'> & { meter?: number }, end: number): Chord[] {
   const beats = beatTimes(grid, end);
-  const out = [];
-  let seg = [];                                     // [{ i, back }] pro aktualni useku bez ticha
-  let V = null;
+  const out: Chord[] = [];
+  let seg: { i: number; back: number[] | null }[] = [];     // aktualni usek bez ticha
+  let V: number[] | null = null;
   const flush = () => {
-    if (!seg.length) return;
+    if (!seg.length || !V) return;
     let k = V.indexOf(Math.max(...V));
-    const picks = new Array(seg.length);
-    for (let j = seg.length - 1; j >= 0; j--) { picks[j] = k; if (seg[j].back) k = seg[j].back[k]; }
+    const picks = new Array<number>(seg.length);
+    for (let j = seg.length - 1; j >= 0; j--) { picks[j] = k; const back = seg[j].back; if (back) k = back[k]; }
     seg.forEach(({ i }, j) => {
       const ch = chordOf(picks[j]);
       const last = out[out.length - 1];
@@ -296,10 +300,11 @@ export function chordTrack(notes, grid, end) {
     if (!V) { V = S; seg.push({ i, back: null }); continue; }
     const m = grid.meter;
     const pen = !m ? 0.45 : i % m === 0 ? 0.15 : m % 2 === 0 && i % (m / 2) === 0 ? 0.3 : 0.6;
-    const best = V.indexOf(Math.max(...V));
-    const back = new Array(S.length);
+    const prev: number[] = V;
+    const best = prev.indexOf(Math.max(...prev));
+    const back = new Array<number>(S.length);
     V = S.map((sc, c) => {
-      const stay = V[c], change = V[best] - pen;
+      const stay = prev[c], change = prev[best] - pen;
       back[c] = stay >= change ? c : best;
       return sc + Math.max(stay, change);
     });
@@ -313,20 +318,21 @@ export function chordTrack(notes, grid, end) {
 const KK_MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
 const KK_MIN = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
 
-function corr(a, b) {
+function corr(a: number[], b: number[]): number {
   const ma = a.reduce((x, y) => x + y) / 12, mb = b.reduce((x, y) => x + y) / 12;
   let n = 0, da = 0, db = 0;
   for (let i = 0; i < 12; i++) { n += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; }
   return n / Math.sqrt(da * db || 1);
 }
 
-export function detectKey(notes) {
-  const prof = new Array(12).fill(0);
+export function detectKey(notes: Note[]): MusicKey {
+  const prof = new Array<number>(12).fill(0);
   for (const n of notes) prof[n.p % 12] += n.e - n.s;
-  let best = { score: -2 };
+  let best: MusicKey = { tonic: 0, mode: 'dur', score: -2, name: '' };
+  const modes: ['dur' | 'moll', number[]][] = [['dur', KK_MAJ], ['moll', KK_MIN]];
   for (let t = 0; t < 12; t++) {
-    const rot = (p) => p.map((_, i) => p[(i - t + 12) % 12]);
-    for (const [mode, p] of [['dur', KK_MAJ], ['moll', KK_MIN]]) {
+    const rot = (p: number[]) => p.map((_, i) => p[(i - t + 12) % 12]);
+    for (const [mode, p] of modes) {
       const score = corr(prof, rot(p));
       if (score > best.score) best = { tonic: t, mode, score, name: `${ROOTS[t]} ${mode}` };
     }

@@ -3,7 +3,7 @@
 Tlačítko **Stáhnout noty (MusicXML)** v přehrávači uloží aktuální obtížnost jako notový zápis:
 dvě osnovy (houslový a basový klíč), předznamenání, takt, tempo a **prstoklad nad notami**.
 Soubor otevře MuseScore (zdarma), Finale, Dorico, Sibelius i online flat.io; odtud jde
-vytisknout nebo exportovat do PDF či MIDI. Kód: `web/js/musicxml.js`.
+vytisknout nebo exportovat do PDF či MIDI. Kód: `web/src/lib/musicxml.ts`.
 
 ## Postup
 

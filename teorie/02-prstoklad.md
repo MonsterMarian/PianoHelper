@@ -2,7 +2,7 @@
 
 Cíl: u každé noty ukázat, kterým prstem ji hrát (1 = palec, 2 = ukazováček, 3 = prostředníček,
 4 = prsteníček, 5 = malíček), a to **co nejjednodušeji**. Ruka má zůstat v jedné poloze, palec
-má podkládat jen tam, kde je to nutné. Kód: `web/js/fingering.js`.
+má podkládat jen tam, kde je to nutné. Kód: `web/src/lib/fingering.ts`.
 
 ## Pravidla, která učí klavíristé
 
@@ -81,7 +81,7 @@ učebnice (ABRSM), a nikdy na černé. Výsledek: 24/24 (1 oktáva).
 ## Kde se model liší od Parncutta (a proč)
 
 Původní váhy byly ověřené na krátkých melodiích. Na stupnicích ale vybíraly nesmysly, proto jsou
-upravené. Každá změna má test v `tests/theory.test.mjs`:
+upravené. Každá změna má test v `tests/theory.test.ts`:
 
 - **Pravidlo 2 neplatí pro podklad palce** (Jacobs 2001). Podklad není „stísněná ruka“; jeho
   cenu nese pravidlo 12 a natažení. Bez toho bylo „1 1 2 1 2“ levnější než „1 2 3 1 2“.
@@ -173,7 +173,7 @@ Avicii – Levels (Pianella Piano, video s rukama, 1080p). Prsty jsme odečítal
 | úvod, pravá: C♯6, pak E6+G♯6 dokola | ruka v jedné poloze: **palec na C♯6**, 2 na E6, 3 (4) na G♯6 | dřív 2 na C♯6; **teď palec na C♯6**, 3-5 na E6+G♯6 | ✔ (po opravě) |
 | melodie dolů G♯5 F♯5 E5 C♯5 E5 | ruka stojí, C♯5 ukazovákem, E5 prostředníkem | dřív E5 palcem a C♯5 dvojkou přes palec; **teď E5 = 3, C♯5 = 2** | ✔ (po opravě) |
 
-Co jsme podle toho změnili (testy v `tests/theory.test.mjs`):
+Co jsme podle toho změnili (testy v `tests/theory.test.ts`):
 
 - **Ruka stojí v poloze**, když se okolí (±3 události do 1,5 s, aspoň 6 událostí) vejde do
   7 půltónů. Pak palec na černé v melodii stojí 3 body místo 5 a Parncuttova pravidla 10 a 11

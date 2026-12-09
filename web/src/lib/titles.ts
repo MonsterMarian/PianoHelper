@@ -5,7 +5,9 @@ const NOISE = [
   /\(\s*official.*?\)/gi, /\btutorial\b/gi, /\bpiano cover\b.*$/i,
 ];
 
-export function parseTitle(title) {
+export interface ParsedTitle { name: string; series: string }
+
+export function parseTitle(title: unknown): ParsedTitle {
   let t = String(title || '').trim();
   for (const re of NOISE) t = t.replace(re, ' ');
   t = t.replace(/\s*[|–-]\s*$/g, '').replace(/\s{2,}/g, ' ').trim();
@@ -24,7 +26,7 @@ export function parseTitle(title) {
   return { name: t || String(title), series };
 }
 
-export function youtubeId(url) {
+export function youtubeId(url: unknown): string | null {
   const m = String(url || '').match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/);
   return m ? m[1] : null;
 }

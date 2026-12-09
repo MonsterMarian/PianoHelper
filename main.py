@@ -62,8 +62,8 @@ Prehravac (web):
     parser.add_argument('--min-duration', type=float, default=0.05, help='Minimalni delka noty v sekundach (default: 0.05)')
     parser.add_argument('--start-note', type=str, default=None,
                         help='Nejlevejsi bila klavesa videa (napr. E2). Default: odhad podle stredu klavesnice + zvuku')
-    parser.add_argument('--library', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web', 'songs'),
-                        help='Kam ulozit pisen pro webovou aplikaci (default: web/songs)')
+    parser.add_argument('--library', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web', 'public', 'songs'),
+                        help='Kam ulozit pisen pro webovou aplikaci (default: web/public/songs)')
     parser.add_argument('--title', '-t', help='Nazev skladby (default: z nazvu videa)')
     parser.add_argument('--tempo', type=int, default=120, help='Tempo v BPM (default: 120)')
     parser.add_argument('--notes-per-staff', type=int, default=16, help='Pocet not na jeden radk (default: 16)')

@@ -6,8 +6,8 @@ Kontrola detekce not proti zvuku: noty ze zvukove stopy (basic-pitch) jako refer
        py -3.10 -m venv output/venv-bp && output/venv-bp/Scripts/pip install basic-pitch
        python tools/eval_detekce.py wav output/<id>/audio.m4a output/<id>/audio.wav
        output/venv-bp/Scripts/python tools/eval_detekce.py ref output/<id>/audio.wav output/<id>/ref.json
-    2) porovnani (noty z knihovny web/songs/*.json nebo seznam [p, s, e]):
-       python tools/eval_detekce.py cmp web/songs/<skladba>.json output/<id>/ref.json
+    2) porovnani (noty z knihovny web/public/songs/*.json nebo seznam [p, s, e]):
+       python tools/eval_detekce.py cmp web/public/songs/<skladba>.json output/<id>/ref.json
 
 Vypise posun obrazu proti zvuku, presnost (kolik detekovanych not je ve zvuku) a uplnost
 (kolik not ze zvuku detekce nasla). basic-pitch sam neni presny, cisla jsou hlavne na porovnani

@@ -1,18 +1,25 @@
 // Export do MusicXML (MuseScore, Finale, Dorico...) - dve osnovy, prstoklad, takty podle mrizky dob.
 // Teorie: teorie/06-notovy-zapis.md
-import { beatTimes, detectKey } from './analysis.js';
+import { beatTimes, detectKey } from './analysis';
+import type { Grid, MusicKey, Note } from './types';
 
 const DIV = 4;                                   // dilku na dobu (= ctvrtova nota) -> nejkratsi 1/16
-const TYPES = { 16: ['whole', 0], 12: ['half', 1], 8: ['half', 0], 6: ['quarter', 1], 4: ['quarter', 0], 3: ['eighth', 1], 2: ['eighth', 0], 1: ['16th', 0] };
-const SHARP = [['C', 0], ['C', 1], ['D', 0], ['D', 1], ['E', 0], ['F', 0], ['F', 1], ['G', 0], ['G', 1], ['A', 0], ['A', 1], ['B', 0]];
-const FLAT = [['C', 0], ['D', -1], ['D', 0], ['E', -1], ['E', 0], ['F', 0], ['G', -1], ['G', 0], ['A', -1], ['A', 0], ['B', -1], ['B', 0]];
+const TYPES: Record<number, [string, number]> = { 16: ['whole', 0], 12: ['half', 1], 8: ['half', 0], 6: ['quarter', 1], 4: ['quarter', 0], 3: ['eighth', 1], 2: ['eighth', 0], 1: ['16th', 0] };
+type Spell = [string, number][];
+const SHARP: Spell = [['C', 0], ['C', 1], ['D', 0], ['D', 1], ['E', 0], ['F', 0], ['F', 1], ['G', 0], ['G', 1], ['A', 0], ['A', 1], ['B', 0]];
+const FLAT: Spell = [['C', 0], ['D', -1], ['D', 0], ['E', -1], ['E', 0], ['F', 0], ['G', -1], ['G', 0], ['A', -1], ['A', 0], ['B', -1], ['B', 0]];
 // predznamenani tonin (pocet krizku, zaporne = becka) podle tonicky dur
 const FIFTHS_MAJOR = [0, -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5];
 
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const esc = (s: unknown) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+type Quantize = (t: number) => number;
+interface XNote { p: number; f?: number; e: number }
+interface StaffEvent { start: number; dur: number; notes: XNote[] }
+interface Chunk { dur: number; notes: XNote[]; tieStop: boolean; tieStart: boolean; showFinger: boolean }
 
 // Cas -> pozice v dilcich (doby nemusi byt stejne dlouhe), zaokrouhleno na 1/16.
-function quantizer(beats) {
+function quantizer(beats: number[]): Quantize {
   return (t) => {
     let i = 0;
     while (i + 2 < beats.length && beats[i + 1] <= t) i++;
@@ -22,11 +29,11 @@ function quantizer(beats) {
 }
 
 // Rozlozi delku (v dilcich) na zapisovatelne hodnoty, nejdelsi prvni.
-function splitDuration(d) {
-  const out = [];
+function splitDuration(d: number): number[] {
+  const out: number[] = [];
   const sizes = [16, 12, 8, 6, 4, 3, 2, 1];
   while (d > 0) {
-    const s = sizes.find((x) => x <= d);
+    const s = sizes.find((x) => x <= d)!;
     out.push(s);
     d -= s;
   }
@@ -35,9 +42,9 @@ function splitDuration(d) {
 
 // Drzena nota, pod kterou ta sama ruka hraje dal (aspon dobu po dalsim nastupu, napr. bas pod
 // rozkladem), jde do 2. hlasu osnovy - jinak by se zkratila na dalsi nastup. Vraci [hlas 1, hlas 2].
-function splitVoices(notes, q) {
+function splitVoices(notes: Note[], q: Quantize): Note[][] {
   const starts = [...new Set(notes.map((n) => q(n.s)))].sort((a, b) => a - b);
-  const held = (n) => {
+  const held = (n: Note) => {
     const next = starts.find((t) => t > q(n.s));
     return next !== undefined && q(n.e) - next >= DIV;
   };
@@ -48,20 +55,20 @@ function splitVoices(notes, q) {
  * Jeden hlas s akordy. Prekryvajici se noty se zkrati na zacatek dalsiho akordu (drzene noty
  * uz odebral splitVoices). Vraci udalosti [{ start, dur, notes: [{p, f}] }] vcetne pomlk (notes = []).
  */
-function staffEvents(notes, q, total) {
-  const byStart = new Map();
+function staffEvents(notes: Note[], q: Quantize, total: number): StaffEvent[] {
+  const byStart = new Map<number, XNote[]>();
   for (const n of notes) {
     const s = q(n.s);
     const e = Math.max(s + 1, q(n.e));
     if (!byStart.has(s)) byStart.set(s, []);
-    byStart.get(s).push({ p: n.p, f: n.f, e });
+    byStart.get(s)!.push({ p: n.p, f: n.f, e });
   }
   const starts = [...byStart.keys()].sort((a, b) => a - b);
-  const events = [];
+  const events: StaffEvent[] = [];
   let pos = 0;
   starts.forEach((s, i) => {
     if (s > pos) events.push({ start: pos, dur: s - pos, notes: [] });
-    const group = byStart.get(s);
+    const group = byStart.get(s)!;
     const end = Math.min(Math.max(...group.map((n) => n.e)), starts[i + 1] ?? Infinity);
     events.push({ start: s, dur: end - s, notes: group.sort((a, b) => a.p - b.p) });
     pos = end;
@@ -71,8 +78,8 @@ function staffEvents(notes, q, total) {
 }
 
 // Udalost rozdeli na casti podle taktu a zapisovatelnych hodnot (s ligaturami).
-function measureChunks(events, measureLen) {
-  const measures = [];
+function measureChunks(events: StaffEvent[], measureLen: number): Chunk[][] {
+  const measures: Chunk[][] = [];
   for (const ev of events) {
     let s = ev.start, left = ev.dur, first = true;
     while (left > 0) {
@@ -95,7 +102,7 @@ function measureChunks(events, measureLen) {
   return measures;
 }
 
-function noteXml(chunk, staff, voice, spell) {
+function noteXml(chunk: Chunk, staff: number, voice: number, spell: Spell): string {
   const [type, dots] = TYPES[chunk.dur];
   const dotXml = dots ? '<dot/>' : '';
   if (!chunk.notes.length) {
@@ -118,7 +125,7 @@ function noteXml(chunk, staff, voice, spell) {
  * notes: [{p, s, e, h, f}], grid z estimateGrid, key z detectKey (idealne z originalu, aby vsechny
  * urovne mely stejne predznamenani). Vraci text MusicXML 4.0 (partwise).
  */
-export function toMusicXML(notes, grid, title = 'PianoHelper', key = detectKey(notes)) {
+export function toMusicXML(notes: Note[], grid: Grid, title = 'PianoHelper', key: MusicKey = detectKey(notes)): string {
   const end = notes.reduce((m, n) => Math.max(m, n.e), 0);
   const beats = beatTimes(grid, end);
   const q = quantizer(beats);
@@ -144,7 +151,7 @@ export function toMusicXML(notes, grid, title = 'PianoHelper', key = detectKey(n
         + '<clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>'
         + `<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${bpm}</per-minute></metronome></direction-type><sound tempo="${bpm}"/></direction>`;
     }
-    const voices = [];
+    const voices: string[] = [];
     staves.forEach((vs, s) => vs.forEach((ms, v) => {
       const chunks = ms[m] || [];
       if (v && !chunks.some((c) => c.notes.length)) return;                     // prazdny 2. hlas se nepise
