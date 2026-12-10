@@ -126,7 +126,8 @@ web/                  přehrávač: index.html, src/ (React: App.tsx, components
                       public/ (songs/, samples/), dist/ (sestavený, mimo git)
 teorie/               hudební teorie, algoritmy, plán
 tests/                testy
-tools/                eval_detekce.py – kontrola detekce proti zvuku (basic-pitch), build_exe.py – PianoHelper.exe
+tools/                eval_detekce.py – kontrola detekce proti zvuku (basic-pitch), build_exe.py – PianoHelper.exe,
+                      grechka/ – celá verze písně z neúplného tutoriálu
 ```
 
 ## Omezení
@@ -137,7 +138,8 @@ tools/                eval_detekce.py – kontrola detekce proti zvuku (basic-pi
   47–61 %, krátké noty pod ~0,08 s chybí). Video bez padajících not zvládne jen `--audio`.
 - Tempo se sleduje i při zrychlování/zpomalování, ale náhlé zlomy (fermata) se chvíli
   hledají znovu.
-- Převedené skladby jsou jen pro osobní nácvik; do repozitáře se necommitují (`.gitignore`).
+- Převedené skladby jsou jen pro osobní nácvik; do repozitáře se necommitují (`.gitignore`). Výjimky: demo
+  a Гречка – Люби меня, люби (celá verze, jak vznikla: [tools/grechka/](tools/grechka/README.md)).
 
 ## Licence
 

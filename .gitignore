@@ -32,6 +32,7 @@ Thumbs.db
 web/public/songs/*.json
 !web/public/songs/index.json
 !web/public/songs/oda-na-radost.json
+!web/public/songs/grechka-lyubi-menya-lyubi.json
 
 # Docasne vystupy testu a ladeni
 test_*/
