@@ -1,6 +1,6 @@
 # AgentMEMORY — Piano (PianoHelper)
 
-Aktualizováno: 2026-12-09 14:10
+Aktualizováno: 2026-12-10 15:03
 
 ## Cíl repa
 PianoHelper: z videa piano tutoriálu (YouTube) vytáhne noty (detekce kláves z obrazu + kontrola zvukem)
@@ -14,11 +14,18 @@ s klaviaturou, 5 obtížnostmi, prstokladem a opakováním úseku.
   Python: `py -m pytest -q tests/`.
 - Na tomto PC není `python` v PATH, funguje `py` (3.14). `gh` není nainstalované.
 - Uživatel nechce v projektu žádný JS (2026-12-09) — jen TS/TSX.
+- Exe: `py -m venv output/venv-exe` + `pip install pyinstaller`, pak `output/venv-exe/Scripts/python tools/build_exe.py`
+  → `output/exe/PianoHelper.exe` (~14 MB). Test bez otevírání prohlížeče: `BROWSER=echo ./PianoHelper.exe 8123`.
+- `.claude/launch.json` (necommitnuté) = `py server.py` na :8000 pro náhled v aplikaci.
 
 ## Hotovo
 - Opakování úseku: po taktech (L, editor „Vybrat úsek…“, 1/2/4/8 taktů) i od noty k notě
   (tlačítka „Od“/„Do“, úchyty na časové ose se přichytí na začátek nejbližší noty).
 - Převod přehrávače z JS na TypeScript + React (2026-12-09).
+- Гречка – Люби меня, люби (2026-12-10): `web/public/songs/grechka-lyubi-menya-lyubi.json` (osobní, mimo git),
+  celá píseň 3:00 složená z tutoriálu sJItn6bwnQ0 (67 s), noty na dobách originálu DBGCHjBSNzo. Viz Rozhodnutí.
+- PianoHelper.exe (PyInstaller, `tools/build_exe.py`): `server.py` má režim FROZEN — otevře prohlížeč,
+  skladby ze `songs/` vedle exe, `/api/*` vypnuté (převod jen přes zdrojáky).
 
 ## Rozpracováno
 - nic
@@ -44,6 +51,17 @@ s klaviaturou, 5 obtížnostmi, prstokladem a opakováním úseku.
 - `[` `]` u úseku od noty k notě posouvají o stejný počet začátků not (`shiftByNotes`), na konci skladby drží délku.
 - Hranice taktů (odhad mřížky) se od začátků not liší o pár ms → úsek přetažený na notu na začátku taktu se ukáže jako „5.1“, ne „Takt 5“.
 
+- Гречка: `note_detector` na tom videu selhal (shoda se zvukem 4 %) — overlay s malými dlaždicemi s písmeny nad
+  natočeným pianem. Jednorázové skripty v `output/grechka/` (mimo git): `extract.py` čte dlaždice po bílých
+  klávesách (jas > 90, tmavý okraj dlaždice = mezera mezi opakovanými tóny, 2,43 px/snímek, C1 na x=33; 93 % shoda),
+  `build.py` = Viterbi takty originálu ← takty tutoriálu přes chromu (tutoriál +1 půltón), noty přepočtené přes
+  beat tracking obou nahrávek. Tutoriál je v A moll, originál B♭ moll — nechán A moll (bílé klávesy).
+- Do exe/releasu nedávat převedené skladby: repo je veřejné, skladby jsou jen pro osobní nácvik.
+- Windows: `HTTPServer` má SO_REUSEADDR → druhý server na stejném portu se nabinduje bez chyby; běžící appku
+  proto `server.py` hledá dotazem na port (`running_here`) před bindem.
+- Názvy z azbuky: `midi_generator.to_ascii` (přepis) — dřív slug `song.json` a pád MIDI (latin-1).
+
 ## Log
 - 2026-12-09 11:09 — opakování od konkrétní noty, ne jen po taktech → přidány „Od“/„Do“, úchyty na noty, posun o počet not, test
 - 2026-12-09 14:10 — „předělej do TS + React, žádné JS“ → Vite + React 19 + TS, testy na Vitest, server.py servíruje web/dist, otestováno v prohlížeči
+- 2026-12-10 15:03 — přidat Гречка z videa (40 % písně) dodělat na celou délku + .exe release → vlastní čtení dlaždic, skladba 3:00 na dobách originálu, oprava azbuky v názvech, PianoHelper.exe + tools/build_exe.py

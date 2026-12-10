@@ -10,6 +10,15 @@ import os
 import re
 import unicodedata
 
+_RU = dict(zip('абвгдеёжзийклмнопрстуфхцчшщъыьэюя',
+               'a b v g d e e zh z i y k l m n o p r s t u f kh ts ch sh shch _ y _ e yu ya'.split()))
+
+
+def to_ascii(text: str) -> str:
+    """Latinka pro nazvy souboru a MIDI (azbuka prepsana, diakritika pryc); MIDI text je latin-1."""
+    text = ''.join(_RU.get(ch.lower(), ch).replace('_', '') for ch in text)
+    return unicodedata.normalize('NFKD', text).encode('ascii', 'ignore').decode()
+
 
 def notes_to_midi(
     notes: List[DetectedNote],
@@ -39,7 +48,7 @@ def notes_to_midi(
     for i, (hand, name) in enumerate(hands):
         track = MidiTrack()
         mid.tracks.append(track)
-        track.append(mido.MetaMessage('track_name', name=name, time=0))
+        track.append(mido.MetaMessage('track_name', name=to_ascii(name), time=0))
         if i == 0:
             track.append(mido.MetaMessage('set_tempo', tempo=mido.bpm2tempo(tempo), time=0))
 
@@ -99,8 +108,7 @@ def notes_to_text(notes: List[DetectedNote], output_path: str, title: str = "Not
 def save_song(notes: List[DetectedNote], library_dir: str, title: str, source: str = '') -> str:
     """Ulozi pisen do knihovny webove aplikace (JSON). Seznam skladeb sestavuje server.py."""
     os.makedirs(library_dir, exist_ok=True)
-    ascii_title = unicodedata.normalize('NFKD', title).encode('ascii', 'ignore').decode()
-    slug = re.sub(r'[^a-z0-9]+', '-', ascii_title.lower()).strip('-')[:60] or 'song'
+    slug = re.sub(r'[^a-z0-9]+', '-', to_ascii(title).lower()).strip('-')[:60] or 'song'
     path = os.path.join(library_dir, f'{slug}.json')
     data = {
         'title': title,

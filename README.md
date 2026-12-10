@@ -15,6 +15,11 @@ V prohlížeči vlož odkaz na YouTube video s padajícími notami (Synthesia ne
 s padajícími notami, např. Pianella, Rousseau), klikni **Převést** a po chvíli se
 skladba objeví v knihovně. V knihovně je i demo (Óda na radost) a jde otevřít libovolný `.mid`.
 
+**Windows bez instalace:** stáhni `PianoHelper.exe` z [Releases](https://github.com/MonsterMarian/PianoHelper/releases)
+a dvojklikni — spustí se přehrávač a otevře se v prohlížeči (zavřením okna konzole se ukončí). Skladby
+(`*.json`) čte ze složky `songs` vedle exe, kam stačí nakopírovat soubory z `web/public/songs`.
+Převod z YouTube exe neumí (ten běží jen přes `server.py`). Sestavení: `tools/build_exe.py`.
+
 Převod jde spustit i z příkazové řádky:
 
 ```bash
@@ -121,7 +126,7 @@ web/                  přehrávač: index.html, src/ (React: App.tsx, components
                       public/ (songs/, samples/), dist/ (sestavený, mimo git)
 teorie/               hudební teorie, algoritmy, plán
 tests/                testy
-tools/                eval_detekce.py – kontrola detekce proti zvuku (basic-pitch)
+tools/                eval_detekce.py – kontrola detekce proti zvuku (basic-pitch), build_exe.py – PianoHelper.exe
 ```
 
 ## Omezení

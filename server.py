@@ -8,20 +8,27 @@ Servíruje sestaveny prehravac (web/dist, `npm run build`), skladby z web/public
     POST /api/convert   {"url": "...", "start_note": "E2"}   -> {"id": ...}
     GET  /api/jobs/<id>                                       -> {"status", "last_line", "song"}
 Prevod spousti main.py jako samostatny proces; vysledek se ulozi do web/public/songs/.
+
+PianoHelper.exe (PyInstaller, tools/build_exe.py) = jen prehravac: sam otevre prohlizec, skladby cte
+ze slozky songs vedle exe, prevod z YouTube nema (chybi mu main.py a jeho knihovny).
 """
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
+import urllib.request
 import uuid
+import webbrowser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+FROZEN = getattr(sys, 'frozen', False)
+ROOT = sys._MEIPASS if FROZEN else os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(ROOT, 'web', 'dist')
-SONGS = os.path.join(ROOT, 'web', 'public', 'songs')
+SONGS = os.path.join(os.path.dirname(sys.executable), 'songs') if FROZEN else os.path.join(ROOT, 'web', 'public', 'songs')
 YOUTUBE = re.compile(r'^https://(www\.|m\.|music\.)?(youtube\.com/(watch\?v=|shorts/)|youtu\.be/)[\w-]{6,}[\w&=%.-]*$')
 NOTE = re.compile(r'^[A-Ga-g][#b]?[0-8]$')
 JOBS = {}
@@ -77,6 +84,8 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if FROZEN and self.path.startswith('/api/'):
+            return self._json(404, {'error': 'prevod z YouTube jen pres py server.py'})
         if self.path == '/api/health':
             return self._json(200, {'ok': True})
         if self.path.split('?')[0] == '/songs/index.json':
@@ -87,7 +96,7 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
-        if self.path != '/api/convert':
+        if FROZEN or self.path != '/api/convert':
             return self._json(404, {'error': 'nenalezeno'})
         try:
             length = min(int(self.headers.get('Content-Length', 0)), 10_000)
@@ -121,14 +130,39 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
 
+def running_here(port):
+    """Bezi na portu uz PianoHelper (druhy dvojklik na exe)?"""
+    try:
+        with urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=1) as r:
+            return b'<title>PianoHelper' in r.read(4096)
+    except OSError:
+        return False
+
+
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
     os.makedirs(SONGS, exist_ok=True)
     if not os.path.isfile(os.path.join(DIST, 'index.html')):
         print('Chybi web/dist - nejdriv spust: npm install && npm run build')
         sys.exit(1)
-    server = ThreadingHTTPServer(('127.0.0.1', port), partial(Handler, directory=DIST))
-    print(f"PianoHelper bezi na http://localhost:{port}  (Ctrl+C = konec)")
+    if FROZEN:      # demo skladby do songs vedle exe; vlastni skladby (*.json) se tam kopiruji rucne
+        for name in os.listdir(os.path.join(DIST, 'songs')):
+            if name != 'index.json' and not os.path.exists(os.path.join(SONGS, name)):
+                shutil.copy(os.path.join(DIST, 'songs', name), SONGS)
+    if FROZEN and running_here(port):     # druhy dvojklik; pred bindem, Windows dovoli port obsadit dvakrat
+        webbrowser.open(f'http://localhost:{port}')
+        return
+    try:
+        server = ThreadingHTTPServer(('127.0.0.1', port), partial(Handler, directory=DIST))
+    except OSError:
+        if not FROZEN:
+            raise
+        server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=DIST))   # port obsadilo neco jineho
+    port = server.server_address[1]
+    print(f"PianoHelper bezi na http://localhost:{port}  (Ctrl+C nebo zavreni okna = konec)")
+    if FROZEN:
+        print(f"Skladby: {SONGS}")
+        webbrowser.open(f'http://localhost:{port}')
     try:
         server.serve_forever()
     except KeyboardInterrupt:
